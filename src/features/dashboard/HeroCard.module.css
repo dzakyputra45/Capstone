@@ -1,0 +1,165 @@
+.heroCard {
+  background-color: var(--hero-bg);
+  color: var(--hero-ink);
+  border-radius: var(--radius-card);
+  padding: 26px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.3);
+}
+
+.heroCard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle, rgba(232, 207, 148, 0.08) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* Decorative bottom-left orb */
+.heroCard::after {
+  content: '';
+  position: absolute;
+  bottom: -40px;
+  left: -40px;
+  width: 180px;
+  height: 180px;
+  background: radial-gradient(circle, rgba(29, 111, 202, 0.12) 0%, transparent 70%);
+  pointer-events: none;
+  border-radius: 50%;
+}
+
+.left {
+  flex: 1;
+  min-width: 260px;
+  z-index: 1;
+}
+
+.categoryBadge {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--hero-sub);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+
+.verdict {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(26px, 3.6vw, 38px);
+  color: var(--hero-ink);
+  line-height: 1.2;
+  margin-bottom: 6px;
+}
+
+.subText {
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  color: var(--hero-sub);
+  font-weight: 500;
+  margin-bottom: 12px;
+}
+
+/* VPD & Orchid Climate Badge */
+.vpdRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.vpdBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.vpdIdeal {
+  background-color: rgba(63, 185, 80, 0.2);
+  color: #7ee787;
+  border: 1px solid rgba(126, 231, 135, 0.3);
+}
+
+.vpdCepat {
+  background-color: rgba(247, 129, 102, 0.2);
+  color: #ffa198;
+  border: 1px solid rgba(255, 161, 152, 0.3);
+}
+
+.vpdLambat {
+  background-color: rgba(121, 192, 255, 0.2);
+  color: #a5d6ff;
+  border: 1px solid rgba(165, 214, 255, 0.3);
+}
+
+.orchidTip {
+  font-size: 12px;
+  color: var(--hero-sub);
+  opacity: 0.9;
+  line-height: 1.4;
+}
+
+.gaugesRow {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  z-index: 1;
+  flex-shrink: 0;
+}
+
+@media (max-width: 800px) {
+  .heroCard {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px;
+  }
+  .gaugesRow {
+    width: 100%;
+    justify-content: space-around;
+    padding-top: 10px;
+  }
+}
+
+/* ── Small phone extra tweaks ────────────────────── */
+@media (max-width: 600px) {
+  .heroCard {
+    padding: 16px 14px;
+    gap: 14px;
+  }
+  .verdict {
+    font-size: clamp(20px, 7vw, 28px);
+  }
+  .gaugesRow {
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: flex-start;
+  }
+  .vpdBadge {
+    flex-wrap: wrap;
+  }
+  .orchidTip {
+    font-size: 11.5px;
+  }
+}
+
+/* ── Disable hover glow on touch ─────────────────── */
+@media (hover: none) {
+  .heroCard:hover {
+    transform: none;
+  }
+}

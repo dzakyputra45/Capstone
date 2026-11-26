@@ -1,0 +1,199 @@
+import React, { useState } from 'react';
+import { api, type User } from '../../lib/api';
+import type { Role } from '../../lib/schemas';
+import { useSession } from '../auth/useSession';
+import styles from './UsersSection.module.css';
+
+const ROLE_LABELS: Record<Role, string> = {
+  owner: 'Owner',
+  operator: 'Operator',
+  pengamat: 'Pengamat',
+};
+
+const roleBadgeClass: Record<Role, string> = {
+  owner: styles.badgeOwner,
+  operator: styles.badgeOperator,
+  pengamat: styles.badgePengamat,
+};
+
+export const UsersSection: React.FC = () => {
+  const { user: currentUser } = useSession();
+  const [users, setUsers] = useState<User[]>(() => api.getUsers());
+
+  // Invite Form
+  const [showInviteForm, setShowInviteForm] = useState(false);
+  const [inviteName, setInviteName] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<Role>('operator');
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const handleCreateInvite = (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError(null);
+    try {
+      const url = api.inviteUser(inviteName, inviteEmail, inviteRole, currentUser?.email || 'owner');
+      setInviteUrl(url);
+      setInviteName('');
+      setInviteEmail('');
+    } catch (err: any) {
+      setActionError(err.message || 'Gagal membuat undangan');
+    }
+  };
+
+  const handleToggleActive = (targetUser: User) => {
+    setActionError(null);
+    try {
+      const updated = api.toggleUserActive(targetUser.id, currentUser?.email || 'owner');
+      setUsers([...updated]);
+    } catch (err: any) {
+      setActionError(err.message);
+    }
+  };
+
+  const handleChangeRole = (userId: string, newRole: Role) => {
+    setActionError(null);
+    try {
+      const updated = api.changeUserRole(userId, newRole, currentUser?.email || 'owner');
+      setUsers([...updated]);
+    } catch (err: any) {
+      setActionError(err.message);
+    }
+  };
+
+  return (
+    <div className={styles.section}>
+      {/* ── Top Bar ── */}
+      <div className={styles.topBar}>
+        <div>
+          <div className={styles.heading}>Manajemen Pengguna</div>
+          <div className={styles.subheading}>Kelola staf, hak akses, dan tautan undangan masuk.</div>
+        </div>
+        <button
+          className={styles.inviteToggleBtn}
+          onClick={() => {
+            setShowInviteForm(!showInviteForm);
+            setInviteUrl(null);
+            setActionError(null);
+          }}
+        >
+          {showInviteForm ? '✕ Batal' : '+ Undang Pegawai'}
+        </button>
+      </div>
+
+      {/* ── Error Banner ── */}
+      {actionError && (
+        <div className={styles.errorBanner}>
+          ⚠ {actionError}
+        </div>
+      )}
+
+      {/* ── Invite Form ── */}
+      {showInviteForm && (
+        <form className={styles.inviteFormWrap} onSubmit={handleCreateInvite}>
+          <div className={styles.inviteFormTitle}>
+            Buat Undangan Masuk
+            <span>Tautan berlaku sekali pakai selama 48 jam</span>
+          </div>
+
+          <div className={styles.fieldsGrid}>
+            <input
+              className={styles.input}
+              type="text"
+              placeholder="Nama lengkap pegawai"
+              value={inviteName}
+              onChange={(e) => setInviteName(e.target.value)}
+              required
+            />
+            <input
+              className={styles.input}
+              type="email"
+              placeholder="Email pegawai"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className={styles.roleRow}>
+            <label className={styles.roleLabel}>Pilih Peran:</label>
+            <select
+              className={styles.select}
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value as Role)}
+            >
+              <option value="operator">Operator — Kontrol blower & timer</option>
+              <option value="pengamat">Pengamat — Hanya baca & monitoring</option>
+              <option value="owner">Owner — Hak akses penuh</option>
+            </select>
+            <button type="submit" className={styles.submitBtn}>
+              Generate Tautan
+            </button>
+          </div>
+
+          {inviteUrl && (
+            <div className={styles.inviteResult}>
+              <div className={styles.inviteResultLabel}>✓ Tautan Undangan Siap Dikirim</div>
+              <input
+                className={styles.inviteResultInput}
+                type="text"
+                readOnly
+                value={inviteUrl}
+                onClick={(e) => (e.target as HTMLInputElement).select()}
+              />
+              <div className={styles.inviteResultNote}>
+                Salin tautan di atas dan kirimkan kepada pegawai. Berlaku selama 48 jam.
+              </div>
+            </div>
+          )}
+        </form>
+      )}
+
+      {/* ── Users List ── */}
+      <div className={styles.listLabel}>Daftar Pengguna ({users.length} akun)</div>
+
+      <div className={styles.userList}>
+        {users.map((u) => (
+          <div
+            key={u.id}
+            className={`${styles.userRow} ${!u.isActive ? styles.userRowInactive : ''}`}
+          >
+            {/* Avatar + Info */}
+            <div className={styles.userMeta}>
+              <div className={`${styles.avatar} ${!u.isActive ? styles.avatarInactive : ''}`}>
+                {u.name.charAt(0).toUpperCase()}
+              </div>
+              <div className={styles.userInfo}>
+                <div className={styles.userName}>{u.name}</div>
+                <div className={styles.userEmail}>{u.email}</div>
+              </div>
+              <span className={`${styles.roleBadge} ${roleBadgeClass[u.role]}`}>
+                {ROLE_LABELS[u.role]}
+              </span>
+            </div>
+
+            {/* Actions */}
+            <div className={styles.userActions}>
+              <select
+                className={styles.roleSelect}
+                value={u.role}
+                onChange={(e) => handleChangeRole(u.id, e.target.value as Role)}
+              >
+                <option value="owner">Owner</option>
+                <option value="operator">Operator</option>
+                <option value="pengamat">Pengamat</option>
+              </select>
+
+              <button
+                className={u.isActive ? styles.deactivateBtn : styles.activateBtn}
+                onClick={() => handleToggleActive(u)}
+              >
+                {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};

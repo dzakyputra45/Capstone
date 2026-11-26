@@ -1,0 +1,128 @@
+.wrapper {
+  max-width: var(--wrapper-max);
+  margin: 0 auto;
+  padding: 24px 20px 80px;
+  min-height: 100vh;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gt);
+  align-self: flex-start;
+  transition: opacity 0.2s ease;
+}
+
+.backBtn:hover {
+  opacity: 0.8;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 24px;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background-color: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 16px;
+  height: fit-content;
+}
+
+.navItem {
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mute);
+  transition: all 0.2s ease;
+}
+
+.navItem:hover {
+  background-color: var(--soft);
+  color: var(--ink);
+}
+
+.navActive {
+  background: var(--gold);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(49, 130, 206, 0.2);
+}
+
+.navActive:hover {
+  background: var(--gold);
+  color: #ffffff;
+}
+
+.navGroupTitle {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--mute);
+  padding: 12px 14px 4px;
+}
+
+.content {
+  background-color: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 28px;
+}
+
+@media (max-width: 800px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .nav {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 8px;
+    white-space: nowrap;
+  }
+  .navGroupTitle {
+    display: none;
+  }
+  .content {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  .content {
+    padding: 16px;
+    border-radius: 12px;
+  }
+  .nav {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .navItem {
+    padding: 7px 12px;
+    font-size: 12.5px;
+    flex-shrink: 0;
+  }
+}

@@ -1,0 +1,40 @@
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-radius: 16px;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.4;
+  margin-bottom: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+
+.bad {
+  background: linear-gradient(135deg, #a12626, #b83232);
+}
+
+.hot {
+  background: linear-gradient(135deg, #b4440c, #c75214);
+}
+
+.iconWrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.text {
+  flex: 1;
+}
+
+@media (max-width: 600px) {
+  .banner {
+    padding: 12px 16px;
+    font-size: 13px;
+  }
+}

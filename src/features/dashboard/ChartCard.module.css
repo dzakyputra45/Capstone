@@ -1,0 +1,260 @@
+.card {
+  background-color: var(--card);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  padding: var(--padding-card);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: var(--card-shadow);
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.card:hover {
+  box-shadow: var(--card-shadow-hover);
+  transform: translateY(-2px);
+}
+
+/* Subtle top gradient accent strip on chart card */
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--gold);
+  border-radius: 16px 16px 0 0;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cardTitle {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--mute);
+  text-transform: uppercase;
+}
+
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rangeFilterGroup {
+  display: flex;
+  background-color: var(--soft);
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  gap: 2px;
+}
+
+.rangeBtn {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mute);
+  border: none;
+  background: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.rangeBtnActive {
+  background-color: var(--card);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.reportLinkBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background-color: var(--soft);
+  border: 1px solid var(--line);
+  color: var(--gt);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.reportLinkBtn:hover {
+  background-color: var(--card);
+  border-color: var(--gt);
+}
+
+.tabGroup {
+  display: flex;
+  background-color: var(--soft);
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  gap: 4px;
+}
+
+.tabBtn {
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mute);
+  border: none;
+  background: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.tabActive {
+  background-color: var(--card);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.chartWrap {
+  width: 100%;
+  overflow-x: auto;
+  position: relative;
+  cursor: crosshair;
+}
+
+.svg {
+  width: 100%;
+  min-width: 500px;
+  height: auto;
+  overflow: visible;
+}
+
+.axisLabel {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  fill: var(--mute);
+}
+
+.thresholdLabel {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.timeLabel {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 500;
+  fill: var(--mute);
+}
+
+/* Interactive Floating Hover Tooltip */
+.tooltipOverlay {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  background-color: var(--card);
+  border: 1px solid var(--line);
+  padding: 8px 14px;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 10;
+  animation: fadeIn 0.15s ease-out;
+}
+
+.tooltipTime {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mute);
+  border-right: 1px solid var(--line);
+  padding-right: 10px;
+}
+
+.tooltipValues {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tooltipItem {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.tooltipLabel {
+  font-size: 11px;
+  color: var(--mute);
+}
+
+.tooltipVal {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Mobile responsive ───────────────────────────── */
+@media (max-width: 700px) {
+  .cardHeader {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .headerRight {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .tabGroup {
+    flex: 1;
+    justify-content: stretch;
+  }
+  .tabBtn {
+    flex: 1;
+    text-align: center;
+  }
+  .reportLinkBtn {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .rangeBtn {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  .tabBtn {
+    padding: 6px 10px;
+    font-size: 11.5px;
+  }
+}
+
+/* ── Disable hover on touch ──────────────────────── */
+@media (hover: none) {
+  .card:hover {
+    transform: none;
+    box-shadow: var(--card-shadow);
+  }
+}

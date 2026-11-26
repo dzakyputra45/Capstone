@@ -1,0 +1,533 @@
+.card {
+  background-color: var(--card);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  padding: var(--padding-card);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  box-sizing: border-box;
+  box-shadow: var(--card-shadow);
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+.card:hover {
+  box-shadow: var(--card-shadow-hover);
+  transform: translateY(-2px);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cardTitle {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--mute);
+  text-transform: uppercase;
+}
+
+.modeNotice {
+  font-size: 11.5px;
+  color: var(--gt);
+  font-weight: 700;
+  background: rgba(49, 130, 206, 0.1);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+/* Segmented Control */
+.segmentedControl {
+  display: flex;
+  background-color: var(--soft);
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  position: relative;
+  gap: 4px;
+}
+
+.segmentBtn {
+  flex: 1;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mute);
+  border-radius: var(--radius-pill);
+  transition: all 0.25s ease;
+  text-align: center;
+}
+
+.segmentActive {
+  background-color: var(--card);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* Status Row */
+.statusRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.statusInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.statusTitle {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.statusSub {
+  font-size: 12px;
+  color: var(--mute);
+}
+
+/* Toggle Switch (62x34, thumb 26px) */
+.switchTrack {
+  width: 62px;
+  height: 34px;
+  border-radius: 17px;
+  background-color: var(--line);
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.switchOn {
+  background-color: var(--ok);
+}
+
+.switchDisabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.switchThumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  display: block;
+}
+
+.switchOn .switchThumb {
+  transform: translateX(28px);
+}
+
+/* Blower Daily Stats Mini Grid */
+.blowerStatsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  background: linear-gradient(135deg, var(--soft) 0%, var(--card) 100%);
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+.blowerStatBox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.blowerStatLabel {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mute);
+  text-transform: uppercase;
+}
+
+.blowerStatVal {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* Panels */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Steppers */
+.steppersGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.stepperBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stepperLabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.stepperCtrl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 4px 6px;
+}
+
+.stepBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.stepBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.stepVal {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Range Bar Scale 15-40 */
+.rangeSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.rangeTrack {
+  height: 8px;
+  background-color: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  position: relative;
+  overflow: hidden;
+}
+
+.rangeBar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--gold);
+  border-radius: 4px;
+}
+
+.rangeLabels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--mute);
+  font-weight: 600;
+}
+
+.diffLabel {
+  color: var(--gt);
+}
+
+.quickDiffBtn {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px dashed var(--line);
+  background-color: var(--soft);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.quickDiffBtn:hover {
+  border-color: var(--gt);
+  color: var(--gt);
+}
+
+/* Save Actions */
+.saveActionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.dirtyNotice {
+  font-size: 12px;
+  color: var(--hot);
+  font-weight: 600;
+}
+
+.saveSuccessNotice {
+  font-size: 12px;
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.cleanNotice {
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.actionBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cancelBtn {
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mute);
+  border: 1px solid var(--line);
+}
+
+.saveBtn {
+  padding: 8px 18px;
+  border-radius: var(--radius-pill);
+  background: var(--gold);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(49, 130, 206, 0.2);
+  transition: all 0.2s ease;
+}
+
+.saveBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: none;
+  background: var(--line);
+  color: var(--mute);
+}
+
+/* Timer styles */
+.subSegmented {
+  display: flex;
+  background-color: var(--soft);
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  gap: 4px;
+}
+
+.subSegmentBtn {
+  flex: 1;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mute);
+  border-radius: var(--radius-pill);
+}
+
+.subActive {
+  background-color: var(--card);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.timerInputs {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.presetRow {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.presetBtn {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--soft);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.presetActive {
+  background-color: var(--gt);
+  color: #ffffff;
+  border-color: var(--gt);
+}
+
+.safetyRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--mute);
+  line-height: 1.4;
+}
+
+.checkbox {
+  margin-top: 2px;
+  accent-color: var(--gt);
+}
+
+.timerLiveBox {
+  background-color: var(--soft);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.progressWrap {
+  height: 8px;
+  background-color: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progressBar {
+  height: 100%;
+  background: var(--gold);
+  border-radius: 4px;
+}
+
+.countdownRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.phaseLabel {
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.countdownNum {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.timerActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.startTimerBtn {
+  padding: 10px 22px;
+  border-radius: var(--radius-pill);
+  background: var(--gold);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.stopTimerBtn {
+  padding: 10px 22px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bad);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.demoSpeedBtn {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px dashed var(--line);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.demoActive {
+  background-color: rgba(49, 130, 206, 0.15);
+  border-color: var(--gt);
+  color: var(--gt);
+}
+
+@media (max-width: 600px) {
+  .steppersGrid {
+    grid-template-columns: 1fr;
+  }
+  .blowerStatsGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .segmentBtn {
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  .subSegmentBtn {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .presetRow {
+    flex-wrap: wrap;
+  }
+  .saveActionRow {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .actionBtns {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .startTimerBtn,
+  .stopTimerBtn {
+    flex: 1;
+    text-align: center;
+  }
+}
+
+/* ── Disable hover lift on touch ─────────────────── */
+@media (hover: none) {
+  .card:hover {
+    transform: none;
+    box-shadow: var(--card-shadow);
+  }
+}

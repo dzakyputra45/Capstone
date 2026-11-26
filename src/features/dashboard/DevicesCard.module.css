@@ -1,0 +1,199 @@
+.card {
+  background-color: var(--card);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  padding: var(--padding-card);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: var(--card-shadow);
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+.card:hover {
+  box-shadow: var(--card-shadow-hover);
+  transform: translateY(-2px);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cardTitle {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--mute);
+  text-transform: uppercase;
+}
+
+.simToggleBtn {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gt);
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.deviceList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.deviceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  background-color: var(--soft);
+  border-radius: 16px;
+  gap: 16px;
+  border-left: 3px solid var(--gt);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.deviceRow:hover {
+  transform: translateX(4px);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+}
+
+.deviceMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.deviceName {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.deviceSub {
+  font-size: 13px;
+  color: var(--mute);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.chipGreen {
+  background-color: rgba(31, 107, 69, 0.15);
+  color: var(--ok);
+}
+
+.chipRed {
+  background-color: rgba(161, 38, 38, 0.15);
+  color: var(--bad);
+}
+
+.chipGold {
+  background-color: rgba(49, 130, 206, 0.15);
+  color: var(--gt);
+}
+
+.chipGray {
+  background-color: rgba(92, 86, 74, 0.15);
+  color: var(--mute);
+}
+
+.simPanel {
+  margin-top: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  background-color: rgba(49, 130, 206, 0.06);
+  border: 1px dashed var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.simHeading {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gt);
+}
+
+.simButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.simBtn {
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background-color: var(--card);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.simActive {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.simBtnHeat {
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(135deg, #b4440c, #c75214);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(180, 68, 12, 0.25);
+}
+
+/* ── Mobile responsive ───────────────────────────── */
+@media (max-width: 600px) {
+  .deviceRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+  .chip {
+    font-size: 12px;
+    padding: 4px 10px;
+  }
+  .simButtons {
+    gap: 6px;
+  }
+  .simBtn,
+  .simBtnHeat {
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+}
+
+/* ── Disable hover on touch ──────────────────────── */
+@media (hover: none) {
+  .card:hover {
+    transform: none;
+    box-shadow: var(--card-shadow);
+  }
+  .deviceRow:hover {
+    transform: none;
+    box-shadow: none;
+  }
+}

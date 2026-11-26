@@ -1,0 +1,175 @@
+.dashboardLayout {
+  display: flex;
+  min-height: 100vh;
+  background: var(--bg-gradient);
+  width: 100%;
+  position: relative;
+}
+
+/* Subtle dot pattern overlay on the background */
+.dashboardLayout::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: var(--bg-pattern);
+  background-size: 24px 24px;
+  opacity: 0.35;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.wrapper {
+  flex: 1;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px 24px 88px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.viewCard {
+  background-color: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 24px;
+  box-shadow: var(--card-shadow);
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+.viewCard:hover {
+  box-shadow: var(--card-shadow-hover);
+}
+
+/* Smooth Tab Transition */
+.tabPane {
+  animation: tabPaneFadeIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes tabPaneFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Scroll target smooth margin & subtle highlight glow */
+:global(#section-chart),
+:global(#section-denah),
+:global(#section-blower),
+:global(#section-devices) {
+  scroll-margin-top: 20px;
+  transition: box-shadow 0.6s ease, transform 0.6s ease;
+}
+
+:global(.targetHighlight) {
+  animation: targetGlow 1.8s ease-out;
+}
+
+@keyframes targetGlow {
+  0% {
+    box-shadow: 0 0 0 4px rgba(29, 111, 202, 0.35), var(--card-shadow-hover);
+    transform: translateY(-2px);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(29, 111, 202, 0.18), var(--card-shadow-hover);
+  }
+  100% {
+    box-shadow: var(--card-shadow);
+    transform: translateY(0);
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+@media (min-width: 800px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.fullWidth {
+  grid-column: 1 / -1;
+}
+
+.gridCol {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.gridCol > * {
+  flex: 1;
+}
+
+/* Mobile Bottom Navigation */
+.bottomNav {
+  display: none;
+}
+
+@media (max-width: 799px) {
+  .bottomNav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background-color: var(--card);
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-around;
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
+    z-index: 900;
+    backdrop-filter: blur(12px);
+    background-color: rgba(255, 255, 255, 0.85);
+  }
+
+  .navBtn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--mute);
+    padding: 4px 16px;
+    border-radius: var(--radius-pill);
+    transition: all 0.2s ease;
+  }
+
+  .navActive {
+    color: var(--gt);
+    font-weight: 700;
+  }
+}
+
+/* ── Small phone padding ─────────────────────────── */
+@media (max-width: 600px) {
+  .wrapper {
+    padding: 10px 12px 100px;
+    gap: 10px;
+  }
+  .viewCard {
+    padding: 16px;
+    border-radius: 12px;
+  }
+}
+
+/* ── Disable card lift on touch devices ─────────── */
+@media (hover: none) {
+  .viewCard:hover {
+    transform: none;
+    box-shadow: var(--card-shadow);
+  }
+}
