@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from './useSession';
+import { MIN_PASSWORD_LEN, MAX_PASSWORD_LEN } from '../../lib/api';
 import styles from './LoginPage.module.css';
 
 export const LoginPage: React.FC = () => {
@@ -23,6 +24,12 @@ export const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (password.length < MIN_PASSWORD_LEN || password.length > MAX_PASSWORD_LEN) {
+      setErrorMsg(`Sandi harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter.`);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -87,7 +94,9 @@ export const LoginPage: React.FC = () => {
               className={styles.input}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimal 10 karakter"
+              placeholder={`${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`}
+              minLength={MIN_PASSWORD_LEN}
+              maxLength={MAX_PASSWORD_LEN}
               autoComplete="current-password"
               required
             />

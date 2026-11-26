@@ -74,7 +74,7 @@ Form login biasanya sudah terisi otomatis (auto-fill). Jika belum, gunakan akun 
 | **Operator** | `budi@anggrekastuti.id` | `AnggrekAstuti123!` | Akses monitoring, kontrol blower, dan lihat laporan |
 | **Pengamat** | `siti@anggrekastuti.id` | `AnggrekAstuti123!` | Hanya bisa melihat data sensor dan status greenhouse |
 
-*(Catatan: Sandi minimal 10 karakter).*
+*(Catatan: Sandi 10–32 karakter).*
 
 ---
 

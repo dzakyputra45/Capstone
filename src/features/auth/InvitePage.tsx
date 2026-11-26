@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { api, type User } from '../../lib/api';
+import { api, MIN_PASSWORD_LEN, MAX_PASSWORD_LEN, type User } from '../../lib/api';
 import styles from './InvitePage.module.css';
 
 interface InvitePayload {
@@ -56,8 +56,8 @@ export const InvitePage: React.FC = () => {
     e.preventDefault();
     if (!invite || !token) return;
 
-    if (password.length < 10) {
-      setErrorMsg('Sandi harus memiliki panjang minimal 10 karakter.');
+    if (password.length < MIN_PASSWORD_LEN || password.length > MAX_PASSWORD_LEN) {
+      setErrorMsg(`Sandi harus memiliki panjang ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter.`);
       return;
     }
     if (password !== confirmPassword) {
@@ -77,6 +77,7 @@ export const InvitePage: React.FC = () => {
     };
     users.push(newUser);
     localStorage.setItem('aa_users', JSON.stringify(users));
+    api.setUserPassword(invite.email, password);
 
     // Tandai token used
     invite.used = true;
@@ -123,13 +124,15 @@ export const InvitePage: React.FC = () => {
             </div>
 
             <div className={styles.field}>
-              <label className={styles.label}>Buat Sandi Baru</label>
+              <label className={styles.label}>Buat Sandi Baru ({MIN_PASSWORD_LEN}–{MAX_PASSWORD_LEN} Karakter)</label>
               <input
                 type="password"
                 className={styles.input}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 10 karakter"
+                placeholder={`${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`}
+                minLength={MIN_PASSWORD_LEN}
+                maxLength={MAX_PASSWORD_LEN}
                 required
               />
             </div>
@@ -142,6 +145,8 @@ export const InvitePage: React.FC = () => {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Ulangi sandi baru"
+                minLength={MIN_PASSWORD_LEN}
+                maxLength={MAX_PASSWORD_LEN}
                 required
               />
             </div>

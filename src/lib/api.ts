@@ -43,7 +43,7 @@ export interface ServerSettings {
 const DEFAULT_USERS: User[] = [
   {
     id: 'u-1',
-    name: 'Astuti (Owner)',
+    name: 'Astuti',
     email: 'owner@anggrekastuti.id',
     role: 'owner',
     isActive: true,
@@ -51,7 +51,7 @@ const DEFAULT_USERS: User[] = [
   },
   {
     id: 'u-2',
-    name: 'Budi (Operator)',
+    name: 'Budi',
     email: 'budi@anggrekastuti.id',
     role: 'operator',
     isActive: true,
@@ -59,7 +59,7 @@ const DEFAULT_USERS: User[] = [
   },
   {
     id: 'u-3',
-    name: 'Siti (Pengamat)',
+    name: 'Siti',
     email: 'siti@anggrekastuti.id',
     role: 'pengamat',
     isActive: true,
@@ -72,6 +72,77 @@ const STORAGE_FAILED_LOGIN = 'aa_failed_logins';
 const STORAGE_SETTINGS = 'aa_server_settings';
 const STORAGE_USERS = 'aa_users';
 const STORAGE_AUDIT = 'aa_audit_log';
+const STORAGE_PASSWORDS = 'aa_passwords';
+
+const DEFAULT_PASSWORD = 'AnggrekAstuti123!';
+export const MIN_PASSWORD_LEN = 10;
+export const MAX_PASSWORD_LEN = 32;
+
+/** Pure-JS deterministic hash (bekerja di localhost maupun HTTP LAN di HP) */
+function hashPassword(plain: string): string {
+  const salted = `aa_salt_v1:${plain}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < salted.length; i++) {
+    const ch = salted.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + (i << 3);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `h1_${(h1 >>> 0).toString(16)}_${(h2 >>> 0).toString(16)}_${plain.length}`;
+}
+
+function getPasswordMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(STORAGE_PASSWORDS);
+    const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+    let changed = false;
+    for (const u of DEFAULT_USERS) {
+      if (!map[u.email]) {
+        map[u.email] = hashPassword(DEFAULT_PASSWORD);
+        changed = true;
+      }
+    }
+    if (changed || !raw) {
+      localStorage.setItem(STORAGE_PASSWORDS, JSON.stringify(map));
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+// ── Migrasi nama user lama → nama pendek ──────────────────────
+// Jalankan sekali saat modul dimuat, bersihkan nama lama yang panjang
+(function migrateUserNames() {
+  try {
+    const NAME_MAP: Record<string, string> = {
+      'Astuti (Owner)': 'Astuti',
+      'Budi (Operator)': 'Budi',
+      'Siti (Pengamat)': 'Siti',
+    };
+    // Update aa_users
+    const rawUsers = localStorage.getItem(STORAGE_USERS);
+    if (rawUsers) {
+      const users: User[] = JSON.parse(rawUsers);
+      let changed = false;
+      users.forEach((u) => {
+        if (NAME_MAP[u.name]) { u.name = NAME_MAP[u.name]; changed = true; }
+      });
+      if (changed) localStorage.setItem(STORAGE_USERS, JSON.stringify(users));
+    }
+    // Update active session user name
+    const rawSess = localStorage.getItem(STORAGE_SESSION);
+    if (rawSess) {
+      const sess = JSON.parse(rawSess);
+      if (sess?.user?.name && NAME_MAP[sess.user.name]) {
+        sess.user.name = NAME_MAP[sess.user.name];
+        localStorage.setItem(STORAGE_SESSION, JSON.stringify(sess));
+      }
+    }
+  } catch { /* silent */ }
+})();
 
 export const api = {
   // Auth
@@ -88,9 +159,11 @@ export const api = {
     const users: User[] = JSON.parse(localStorage.getItem(STORAGE_USERS) || JSON.stringify(DEFAULT_USERS));
     const normalized = email.toLowerCase().trim();
     const user = users.find((u) => u.email === normalized && u.isActive);
+    const passMap = getPasswordMap();
+    const expectedHash = user ? passMap[user.email] : undefined;
 
-    // Password minimal 10 karakter
-    if (!user || pass.length < 10) {
+    // Cek keberadaan user, panjang sandi (10-32 karakter), dan kecocokan sandi
+    if (!user || pass.length < MIN_PASSWORD_LEN || pass.length > MAX_PASSWORD_LEN || !expectedHash || hashPassword(pass) !== expectedHash) {
       const newCount = (failedData.count || 0) + 1;
       let lockUntil = 0;
       if (newCount >= 5) {
@@ -123,6 +196,17 @@ export const api = {
       if (new Date(sess.expiresAt).getTime() < Date.now()) {
         localStorage.removeItem(STORAGE_SESSION);
         return null;
+      }
+      // Validasi user masih aktif & sinkronkan peran terbaru dari daftar pengguna
+      const users = this.getUsers();
+      const freshUser = users.find((u) => u.email === sess.user?.email);
+      if (!freshUser || !freshUser.isActive) {
+        localStorage.removeItem(STORAGE_SESSION);
+        return null;
+      }
+      if (freshUser.role !== sess.user.role || freshUser.name !== sess.user.name) {
+        sess.user = freshUser;
+        localStorage.setItem(STORAGE_SESSION, JSON.stringify(sess));
       }
       return sess;
     } catch {
@@ -175,6 +259,31 @@ export const api = {
   },
 
   // Users management
+  setUserPassword(email: string, newPass: string): void {
+    if (newPass.length < MIN_PASSWORD_LEN || newPass.length > MAX_PASSWORD_LEN) {
+      throw new Error(`Sandi harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`);
+    }
+    const map = getPasswordMap();
+    map[email.toLowerCase().trim()] = hashPassword(newPass);
+    localStorage.setItem(STORAGE_PASSWORDS, JSON.stringify(map));
+  },
+
+  changePassword(email: string, currentPass: string, newPass: string): void {
+    const normalized = email.toLowerCase().trim();
+    const map = getPasswordMap();
+    const expectedHash = map[normalized];
+
+    if (!expectedHash || hashPassword(currentPass) !== expectedHash) {
+      throw new Error('Sandi sekarang salah');
+    }
+    if (newPass.length < MIN_PASSWORD_LEN || newPass.length > MAX_PASSWORD_LEN) {
+      throw new Error(`Sandi baru harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`);
+    }
+    map[normalized] = hashPassword(newPass);
+    localStorage.setItem(STORAGE_PASSWORDS, JSON.stringify(map));
+    this.addAudit(normalized, 'PASSWORD_CHANGE', 'Sandi akun berhasil diperbarui');
+  },
+
   getUsers(): User[] {
     const raw = localStorage.getItem(STORAGE_USERS);
     if (raw) return JSON.parse(raw);

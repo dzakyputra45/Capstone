@@ -12,6 +12,8 @@
   justify-content: space-between;
   padding: 24px 16px;
   box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
   z-index: 200;
   transition: transform 0.3s ease, background-color 0.3s ease;
 }
@@ -254,9 +256,11 @@
 .bottomSection {
   border-top: 1px solid var(--line);
   padding-top: 16px;
+  margin-top: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .userCard {

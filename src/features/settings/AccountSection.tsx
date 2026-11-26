@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useSession } from '../auth/useSession';
-import { api } from '../../lib/api';
+import { api, MIN_PASSWORD_LEN, MAX_PASSWORD_LEN } from '../../lib/api';
 
 export const AccountSection: React.FC = () => {
-  const { user } = useSession();
+  const { user, logout } = useSession();
   const [currentPass, setCurrentPass] = useState('');
   const [newPass, setNewPass] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
@@ -11,8 +11,8 @@ export const AccountSection: React.FC = () => {
 
   const handlePasswordChange = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPass.length < 10) {
-      setMsg({ text: 'Sandi baru minimal 10 karakter', isError: true });
+    if (newPass.length < MIN_PASSWORD_LEN || newPass.length > MAX_PASSWORD_LEN) {
+      setMsg({ text: `Sandi baru harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`, isError: true });
       return;
     }
     if (newPass !== confirmPass) {
@@ -20,13 +20,17 @@ export const AccountSection: React.FC = () => {
       return;
     }
 
-    if (user) {
-      api.addAudit(user.email, 'PASSWORD_CHANGE', 'Sandi akun berhasil diperbarui');
+    if (!user) return;
+
+    try {
+      api.changePassword(user.email, currentPass, newPass);
+      setMsg({ text: 'Sandi berhasil diubah.', isError: false });
+      setCurrentPass('');
+      setNewPass('');
+      setConfirmPass('');
+    } catch (err: any) {
+      setMsg({ text: err.message || 'Gagal mengubah sandi', isError: true });
     }
-    setMsg({ text: 'Sandi berhasil diubah.', isError: false });
-    setCurrentPass('');
-    setNewPass('');
-    setConfirmPass('');
   };
 
   const handleRevokeOtherSessions = () => {
@@ -79,6 +83,8 @@ export const AccountSection: React.FC = () => {
             type="password"
             value={currentPass}
             onChange={(e) => setCurrentPass(e.target.value)}
+            minLength={MIN_PASSWORD_LEN}
+            maxLength={MAX_PASSWORD_LEN}
             style={{
               width: '100%',
               padding: '10px 14px',
@@ -93,12 +99,14 @@ export const AccountSection: React.FC = () => {
 
         <div>
           <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>
-            Sandi Baru (Minimal 10 Karakter)
+            Sandi Baru ({MIN_PASSWORD_LEN}–{MAX_PASSWORD_LEN} Karakter)
           </label>
           <input
             type="password"
             value={newPass}
             onChange={(e) => setNewPass(e.target.value)}
+            minLength={MIN_PASSWORD_LEN}
+            maxLength={MAX_PASSWORD_LEN}
             style={{
               width: '100%',
               padding: '10px 14px',
@@ -119,6 +127,8 @@ export const AccountSection: React.FC = () => {
             type="password"
             value={confirmPass}
             onChange={(e) => setConfirmPass(e.target.value)}
+            minLength={MIN_PASSWORD_LEN}
+            maxLength={MAX_PASSWORD_LEN}
             style={{
               width: '100%',
               padding: '10px 14px',
@@ -208,6 +218,42 @@ export const AccountSection: React.FC = () => {
               }}
             >
               Keluar dari Perangkat Lain
+            </button>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 10,
+              padding: '12px 16px',
+              background: 'rgba(153, 27, 27, 0.06)',
+              border: '1px solid rgba(153, 27, 27, 0.2)',
+              borderRadius: 12,
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--bad)' }}>Keluar dari Akun</div>
+              <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>Akhiri sesi saat ini dan kembali ke halaman login</div>
+            </div>
+            <button
+              onClick={() => {
+                logout();
+                window.location.href = '/';
+              }}
+              style={{
+                padding: '7px 16px',
+                borderRadius: 'var(--radius-pill)',
+                border: 'none',
+                background: 'var(--bad)',
+                color: '#ffffff',
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              Keluar Akun
             </button>
           </div>
         </div>

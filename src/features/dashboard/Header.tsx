@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useDashboardStore } from './state/reducer';
+import { useSession } from '../auth/useSession';
 import styles from './Header.module.css';
 
 interface HeaderProps {
@@ -8,6 +9,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ pageTitle = 'Monitoring Greenhouse A', onToggleMobileMenu }) => {
+  const { logout } = useSession();
   const espOnline = useDashboardStore((s) => s.espOnline);
   const sensorOk = useDashboardStore((s) => s.sensorOk);
   const temperature = useDashboardStore((s) => s.temperature);
@@ -115,6 +117,24 @@ export const Header: React.FC<HeaderProps> = ({ pageTitle = 'Monitoring Greenhou
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           )}
+        </button>
+
+        {/* Tombol Keluar */}
+        <button
+          className={styles.logoutHeaderBtn}
+          onClick={() => {
+            logout();
+            window.location.href = '/';
+          }}
+          aria-label="Keluar Akun"
+          title="Keluar Akun"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
+          <span className={styles.logoutHeaderText}>Keluar</span>
         </button>
       </div>
     </header>

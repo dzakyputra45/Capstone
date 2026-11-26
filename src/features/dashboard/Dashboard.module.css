@@ -152,6 +152,15 @@
     color: var(--gt);
     font-weight: 700;
   }
+
+  /* Tombol Keluar di bottom nav */
+  .navLogoutBtn {
+    color: var(--bad);
+  }
+  .navLogoutBtn:hover {
+    color: var(--bad);
+    opacity: 0.8;
+  }
 }
 
 /* ── Small phone padding ─────────────────────────── */

@@ -174,6 +174,30 @@
   transform: translateY(-1px);
 }
 
+.logoutHeaderBtn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background-color: var(--card);
+  border: 1px solid var(--line);
+  color: var(--bad);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  flex-shrink: 0;
+}
+
+.logoutHeaderBtn:hover {
+  background-color: rgba(197, 48, 48, 0.08);
+  border-color: var(--bad);
+  transform: translateY(-1px);
+}
+
 @media (max-width: 1023px) {
   .mobileMenuBtn {
     display: inline-flex;
@@ -207,12 +231,21 @@
     width: 36px;
     height: 36px;
   }
+  .logoutHeaderBtn {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+  .logoutHeaderText {
+    display: none;
+  }
 }
 
 /* ── Disable hover lift on touch ─────────────────── */
 @media (hover: none) {
   .bellBtn:hover,
-  .themeBtn:hover {
+  .themeBtn:hover,
+  .logoutHeaderBtn:hover {
     transform: none;
   }
 }

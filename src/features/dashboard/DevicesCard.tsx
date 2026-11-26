@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { useDashboardStore } from './state/reducer';
+import { useSession } from '../auth/useSession';
 import styles from './DevicesCard.module.css';
 
 export const DevicesCard: React.FC = () => {
+  const { user } = useSession();
+  const canControl = user?.role === 'owner' || user?.role === 'operator';
   const espOnline = useDashboardStore((s) => s.espOnline);
   const sensorOk = useDashboardStore((s) => s.sensorOk);
   const temperature = useDashboardStore((s) => s.temperature);
@@ -22,9 +25,11 @@ export const DevicesCard: React.FC = () => {
     <div className={styles.card}>
       <div className={styles.cardHeader}>
         <div className={styles.cardTitle}>STATUS PERANGKAT</div>
-        <button className={styles.simToggleBtn} onClick={() => setSimOpen(!simOpen)}>
-          {simOpen ? 'Tutup Kontrol Uji' : 'Panel Uji / Demo'}
-        </button>
+        {canControl && (
+          <button className={styles.simToggleBtn} onClick={() => setSimOpen(!simOpen)}>
+            {simOpen ? 'Tutup Kontrol Uji' : 'Panel Uji / Demo'}
+          </button>
+        )}
       </div>
 
       <div className={styles.deviceList}>

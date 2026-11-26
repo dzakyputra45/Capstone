@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTelemetry } from '../../hooks/useTelemetry';
+import { useSession } from '../auth/useSession';
+import { RequireRole } from '../auth/RequireRole';
 import { Sidebar, type SidebarTab } from './Sidebar';
 import { Header } from './Header';
 import { AlertBanner } from './AlertBanner';
@@ -34,9 +36,15 @@ const PAGE_TITLES: Record<SidebarTab, string> = {
 export const Dashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get('tab') as SidebarTab) || 'monitoring';
+  const { logout } = useSession();
 
   // --- Mobile sidebar drawer state ---
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const handleMobileLogout = () => {
+    logout();
+    window.location.href = '/';
+  };
 
   const handleSelectTab = (tab: SidebarTab) => {
     // Scroll instan ke puncak agar tampilan baru dimulai rapi dari atas tanpa lonjakan
@@ -158,29 +166,35 @@ export const Dashboard: React.FC = () => {
 
         {/* E. HALAMAN KELOLA PENGGUNA (OWNER) */}
         {activeTab === 'users' && (
-          <div key="users-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
-            <UsersSection />
-          </div>
+          <RequireRole allowedRoles={['owner']}>
+            <div key="users-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
+              <UsersSection />
+            </div>
+          </RequireRole>
         )}
 
         {/* F. HALAMAN KELOLA PERANGKAT IOT (OWNER) */}
         {activeTab === 'devices' && (
-          <div key="devices-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
-            <DevicesSection />
-          </div>
+          <RequireRole allowedRoles={['owner']}>
+            <div key="devices-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
+              <DevicesSection />
+            </div>
+          </RequireRole>
         )}
 
         {/* G. HALAMAN LOG AUDIT (OWNER) */}
         {activeTab === 'audit' && (
-          <div key="audit-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
-            <AuditLogSection />
-          </div>
+          <RequireRole allowedRoles={['owner']}>
+            <div key="audit-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
+              <AuditLogSection />
+            </div>
+          </RequireRole>
         )}
 
         {/* NotifDrawer component */}
         <NotifDrawer />
 
-        {/* Mobile Bottom Navigation (Monitoring | Laporan | Pengaturan) */}
+        {/* Mobile Bottom Navigation (Monitoring | Laporan | Pengaturan | Keluar) */}
         <nav className={styles.bottomNav}>
           <button
             className={`${styles.navBtn} ${activeTab === 'monitoring' ? styles.navActive : ''}`}
@@ -217,6 +231,19 @@ export const Dashboard: React.FC = () => {
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </svg>
             <span>Pengaturan</span>
+          </button>
+
+          {/* Tombol Keluar — tampil di semua peran */}
+          <button
+            className={`${styles.navBtn} ${styles.navLogoutBtn}`}
+            onClick={handleMobileLogout}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>Keluar</span>
           </button>
         </nav>
       </div>
