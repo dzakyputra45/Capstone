@@ -49,6 +49,8 @@
   border-radius: var(--radius-card);
   padding: 16px;
   height: fit-content;
+  position: sticky;
+  top: 24px;
 }
 
 .navItem {
@@ -98,6 +100,7 @@
     grid-template-columns: 1fr;
   }
   .nav {
+    position: static;
     flex-direction: row;
     overflow-x: auto;
     padding: 8px;

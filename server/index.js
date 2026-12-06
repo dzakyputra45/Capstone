@@ -48,7 +48,11 @@ const state = {
 // ── Konfigurasi & Helper Telegram Bot ───────────────────────
 const DEFAULT_TELEGRAM_CONFIG = {
   botToken: process.env.TELEGRAM_BOT_TOKEN || '',
-  chatId: process.env.TELEGRAM_CHAT_ID || '',
+  botUsername: '',
+  botName: '',
+  recipients: process.env.TELEGRAM_CHAT_ID
+    ? process.env.TELEGRAM_CHAT_ID.split(',').map((s) => s.trim()).filter(Boolean).map((id) => ({ chatId: id, label: '' }))
+    : [],
   enabled: false,
   preferences: {
     fanOn: true,
@@ -58,25 +62,67 @@ const DEFAULT_TELEGRAM_CONFIG = {
   },
 };
 
+function normalizeRecipients(input, fallbackChatId = '') {
+  const list = [];
+  const seen = new Set();
+
+  const add = (chatId, label = '') => {
+    const cleanId = String(chatId || '').trim();
+    if (!cleanId || seen.has(cleanId)) return;
+    seen.add(cleanId);
+    list.push({ chatId: cleanId, label: String(label || '').trim() });
+  };
+
+  if (Array.isArray(input)) {
+    for (const item of input) {
+      if (typeof item === 'string') {
+        add(item);
+      } else if (item && typeof item === 'object') {
+        add(item.chatId, item.label);
+      }
+    }
+  }
+
+  if (typeof fallbackChatId === 'string' && fallbackChatId.trim()) {
+    fallbackChatId.split(',').forEach((part) => add(part));
+  }
+
+  return list;
+}
+
 function loadTelegramConfig() {
   try {
     if (fs.existsSync(TELEGRAM_CONFIG_PATH)) {
       const parsed = JSON.parse(fs.readFileSync(TELEGRAM_CONFIG_PATH, 'utf-8'));
+      const recipients = normalizeRecipients(parsed.recipients, parsed.chatId);
       return {
         ...DEFAULT_TELEGRAM_CONFIG,
         ...parsed,
+        recipients,
         preferences: { ...DEFAULT_TELEGRAM_CONFIG.preferences, ...(parsed.preferences || {}) },
       };
     }
   } catch (err) {
     console.error('[Telegram] Gagal membaca telegram-config.json:', err.message);
   }
-  return { ...DEFAULT_TELEGRAM_CONFIG, preferences: { ...DEFAULT_TELEGRAM_CONFIG.preferences } };
+  return {
+    ...DEFAULT_TELEGRAM_CONFIG,
+    recipients: [...DEFAULT_TELEGRAM_CONFIG.recipients],
+    preferences: { ...DEFAULT_TELEGRAM_CONFIG.preferences },
+  };
 }
 
 function saveTelegramConfig(cfg) {
   try {
-    fs.writeFileSync(TELEGRAM_CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf-8');
+    const toSave = {
+      botToken: cfg.botToken,
+      botUsername: cfg.botUsername || '',
+      botName: cfg.botName || '',
+      recipients: normalizeRecipients(cfg.recipients),
+      enabled: Boolean(cfg.enabled),
+      preferences: cfg.preferences,
+    };
+    fs.writeFileSync(TELEGRAM_CONFIG_PATH, JSON.stringify(toSave, null, 2), 'utf-8');
   } catch (err) {
     console.error('[Telegram] Gagal menyimpan telegram-config.json:', err.message);
   }
@@ -86,33 +132,84 @@ let telegramConfig = loadTelegramConfig();
 const telegramCooldowns = { tempHigh: 0, sensorOff: 0 };
 const TELEGRAM_ALERT_COOLDOWN_MS = 5 * 60 * 1000; // 5 menit anti-spam
 
-async function sendTelegramMessage(text) {
-  if (!telegramConfig.botToken || !telegramConfig.chatId) {
-    return { ok: false, error: 'Bot Token atau Chat ID belum diisi.' };
-  }
+async function verifyTelegramBotToken(botToken) {
   try {
-    const res = await fetch(`https://api.telegram.org/bot${telegramConfig.botToken}/sendMessage`, {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/getMe`);
+    const data = await res.json();
+    if (!res.ok || !data.ok || !data.result) {
+      return { ok: false, error: data.description || `Token ditolak Telegram (HTTP ${res.status})` };
+    }
+    return {
+      ok: true,
+      username: data.result.username || '',
+      firstName: data.result.first_name || '',
+    };
+  } catch (err) {
+    return { ok: false, error: err.message || 'Gagal menghubungi server Telegram' };
+  }
+}
+
+async function sendTelegramToChat(botToken, chatId, text) {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        chat_id: telegramConfig.chatId,
+        chat_id: chatId,
         text,
         parse_mode: 'HTML',
       }),
     });
     const data = await res.json();
     if (!res.ok || !data.ok) {
-      return { ok: false, error: data.description || `HTTP ${res.status}` };
+      const desc = data.description || `HTTP ${res.status}`;
+      const friendly =
+        /chat not found|initiate conversation|blocked/i.test(desc)
+          ? `${desc} (pastikan akun ini sudah klik /start di bot)`
+          : desc;
+      return { ok: false, chatId, error: friendly };
     }
-    return { ok: true };
+    return { ok: true, chatId };
   } catch (err) {
-    return { ok: false, error: err.message || 'Gagal menghubungi API Telegram' };
+    return { ok: false, chatId, error: err.message || 'Gagal menghubungi API Telegram' };
   }
+}
+
+async function sendTelegramMessage(text) {
+  const recipients = normalizeRecipients(telegramConfig.recipients, telegramConfig.chatId);
+  if (!telegramConfig.botToken || recipients.length === 0) {
+    return { ok: false, error: 'Bot Token atau akun Telegram tujuan belum diisi.', sentCount: 0, total: 0, failed: [] };
+  }
+
+  const results = await Promise.all(
+    recipients.map((r) => sendTelegramToChat(telegramConfig.botToken, r.chatId, text))
+  );
+
+  const succeeded = results.filter((r) => r.ok);
+  const failed = results.filter((r) => !r.ok);
+
+  if (succeeded.length === 0) {
+    return {
+      ok: false,
+      error: failed.map((f) => `${f.chatId}: ${f.error}`).join('; '),
+      sentCount: 0,
+      total: results.length,
+      failed,
+    };
+  }
+
+  return {
+    ok: true,
+    sentCount: succeeded.length,
+    total: results.length,
+    failed,
+  };
 }
 
 function sendTelegramAlert(type, text) {
   if (!telegramConfig.enabled) return;
-  if (!telegramConfig.botToken || !telegramConfig.chatId) return;
+  const recipients = normalizeRecipients(telegramConfig.recipients, telegramConfig.chatId);
+  if (!telegramConfig.botToken || recipients.length === 0) return;
   if (telegramConfig.preferences && telegramConfig.preferences[type] === false) return;
 
   if (type === 'tempHigh' || type === 'sensorOff') {
@@ -124,8 +221,12 @@ function sendTelegramAlert(type, text) {
   sendTelegramMessage(text).then((r) => {
     if (!r.ok) {
       console.warn(`[Telegram] Gagal kirim (${type}): ${r.error}`);
+    } else if (r.failed && r.failed.length > 0) {
+      console.warn(
+        `[Telegram] Notifikasi (${type}) terkirim ke ${r.sentCount}/${r.total} akun. Gagal: ${r.failed.map((f) => `${f.chatId} (${f.error})`).join(', ')}`
+      );
     } else {
-      console.log(`[Telegram] Notifikasi (${type}) terkirim.`);
+      console.log(`[Telegram] Notifikasi (${type}) terkirim ke ${r.sentCount} akun.`);
     }
   });
 }
@@ -557,6 +658,123 @@ function generateMonthlyReport(year = 2026) {
   });
 }
 
+// Helper: Deterministic pseudo-random 0..1 berdasarkan seed tanggal
+function seededRatio(seed) {
+  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+// Helper: Menghasilkan data rekapitulasi harian untuk 1 bulan penuh
+function generateDailyReport(year = 2026, month = 1) {
+  const safeMonth = Math.min(12, Math.max(1, parseInt(month) || 1));
+  const monthlyList = generateMonthlyReport(year);
+  const monthProfile = monthlyList.find((m) => m.monthIndex === safeMonth) || monthlyList[0];
+
+  const daysInMonth = new Date(year, safeMonth, 0).getDate();
+  const now = new Date();
+  const isCurrentMonth = year === now.getFullYear() && safeMonth === now.getMonth() + 1;
+  const todayDate = now.getDate();
+
+  const days = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateObj = new Date(year, safeMonth - 1, d);
+    const dayName = DAY_NAMES[dateObj.getDay()];
+    const seed = year * 10000 + safeMonth * 100 + d;
+
+    const r1 = seededRatio(seed);
+    const r2 = seededRatio(seed + 31);
+    const r3 = seededRatio(seed + 67);
+
+    // Variasi harian di sekitar profil bulan
+    const tempShift = (r1 - 0.5) * 2.4;
+    let avgTemp = Math.round((monthProfile.avgTemp + tempShift) * 10) / 10;
+    let maxTemp = Math.round((avgTemp + 2.6 + r2 * 2.4) * 10) / 10;
+    let minTemp = Math.round((avgTemp - 2.4 - r3 * 1.8) * 10) / 10;
+    let avgHumidity = Math.min(95, Math.max(45, Math.round(monthProfile.avgHumidity + (0.5 - r1) * 12)));
+
+    // Integrasikan dengan pembacaan live jika hari ini
+    if (isCurrentMonth && d === todayDate && state.temperature !== null) {
+      maxTemp = Math.max(maxTemp, state.temperature);
+      minTemp = Math.min(minTemp, state.temperature);
+      avgTemp = Math.round(((avgTemp + state.temperature) / 2) * 10) / 10;
+      if (state.humidity !== null) {
+        avgHumidity = Math.round((avgHumidity + state.humidity) / 2);
+      }
+    }
+
+    let riskLevel = 'Aman';
+    let heatSpikes = 0;
+    let notes = 'Suhu dan kelembapan dalam batas optimal anggrek.';
+
+    if (maxTemp >= 32.5) {
+      riskLevel = 'Bahaya';
+      heatSpikes = Math.max(2, Math.round(2 + r2 * 3));
+      notes = 'Suhu siang melewati batas aman. Aktifkan blower penuh & tambah misting.';
+    } else if (maxTemp >= 30.2) {
+      riskLevel = 'Waspada';
+      heatSpikes = Math.max(1, Math.round(1 + r2 * 1.5));
+      notes = 'Suhu siang cukup hangat, pantau sirkulasi udara.';
+    } else if (avgHumidity >= 83) {
+      notes = 'Kelembapan tinggi, pastikan sirkulasi udara lancar setelah siram.';
+    }
+
+    const mm = String(safeMonth).padStart(2, '0');
+    const dd = String(d).padStart(2, '0');
+
+    days.push({
+      day: d,
+      date: `${year}-${mm}-${dd}`,
+      dayName,
+      avgTemp,
+      maxTemp,
+      minTemp,
+      avgHumidity,
+      heatSpikes,
+      riskLevel,
+      notes,
+    });
+  }
+
+  return {
+    year,
+    month: safeMonth,
+    monthName: MONTH_NAMES[safeMonth - 1],
+    days,
+  };
+}
+
+// GET /api/reports/daily – Data rekap harian JSON
+app.get('/api/reports/daily', (req, res) => {
+  const year = parseInt(req.query.year) || new Date().getFullYear();
+  const month = parseInt(req.query.month) || (new Date().getMonth() + 1);
+  const daily = generateDailyReport(year, month);
+
+  const hottestDay = [...daily.days].sort((a, b) => b.maxTemp - a.maxTemp)[0];
+  const coldestDay = [...daily.days].sort((a, b) => a.minTemp - b.minTemp)[0];
+  const avgMonthTemp = Math.round((daily.days.reduce((sum, d) => sum + d.avgTemp, 0) / daily.days.length) * 10) / 10;
+  const dangerDays = daily.days.filter((d) => d.riskLevel === 'Bahaya').length;
+  const cautionDays = daily.days.filter((d) => d.riskLevel === 'Waspada').length;
+  const safeDays = daily.days.filter((d) => d.riskLevel === 'Aman').length;
+
+  res.json({
+    year: daily.year,
+    month: daily.month,
+    monthName: daily.monthName,
+    generatedAt: new Date().toISOString(),
+    summary: {
+      avgTemp: avgMonthTemp,
+      hottestDay: { day: hottestDay.day, date: hottestDay.date, maxTemp: hottestDay.maxTemp },
+      coldestDay: { day: coldestDay.day, date: coldestDay.date, minTemp: coldestDay.minTemp },
+      dangerDays,
+      cautionDays,
+      safeDays,
+    },
+    days: daily.days,
+  });
+});
+
 // GET /api/reports/monthly – Data rekap JSON untuk tabel & dashboard
 app.get('/api/reports/monthly', (req, res) => {
   const year = parseInt(req.query.year) || new Date().getFullYear();
@@ -585,7 +803,32 @@ app.get('/api/reports/monthly', (req, res) => {
 // GET /api/reports/export – Download CSV langsung untuk dibuka di Microsoft Excel / Google Sheets
 app.get('/api/reports/export', (req, res) => {
   const year = parseInt(req.query.year) || new Date().getFullYear();
+  const mode = req.query.mode === 'daily' ? 'daily' : 'monthly';
   const selectedMonth = req.query.month; // 'all' atau index 1-12
+
+  if (mode === 'daily') {
+    const monthNum = parseInt(selectedMonth) || (new Date().getMonth() + 1);
+    const daily = generateDailyReport(year, monthNum);
+
+    let csv = '\uFEFF';
+    csv += '=========================================================================\r\n';
+    csv += `LAPORAN HARIAN SUHU & KELEMBAPAN GREENHOUSE - ANGGREK ASTUTI\r\n`;
+    csv += `Periode: ${daily.monthName} ${year} | Dicetak Pada: ${new Date().toLocaleString('id-ID')}\r\n`;
+    csv += `Target Tanaman: Anggrek (Batas Aman Suhu: 20.0°C - 30.0°C)\r\n`;
+    csv += '=========================================================================\r\n\r\n';
+
+    csv += 'Tanggal,Hari,Suhu Rata-rata (°C),Suhu Maksimum (°C),Suhu Minimum (°C),Kelembapan Rata-rata (%),Lonjakan Panas (>30°C),Status Risiko,Catatan\r\n';
+    daily.days.forEach((d) => {
+      const escapedNotes = `"${d.notes.replace(/"/g, '""')}"`;
+      csv += `${d.date},${d.dayName},${d.avgTemp},${d.maxTemp},${d.minTemp},${d.avgHumidity}%,${d.heatSpikes} kali,${d.riskLevel},${escapedNotes}\r\n`;
+    });
+
+    const filename = `Rekap_Harian_Suhu_${daily.monthName}_${year}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.send(csv);
+  }
+
   const reports = generateMonthlyReport(year);
 
   const filteredReports = selectedMonth && selectedMonth !== 'all'
@@ -632,27 +875,58 @@ function maskToken(token) {
   return `${token.slice(0, 6)}••••••${token.slice(-4)}`;
 }
 
-app.get('/api/telegram', (req, res) => {
-  res.json({
-    configured: Boolean(telegramConfig.botToken && telegramConfig.chatId),
+function getTelegramPublicState() {
+  const recipients = normalizeRecipients(telegramConfig.recipients, telegramConfig.chatId);
+  return {
+    configured: Boolean(telegramConfig.botToken && recipients.length > 0),
     hasToken: Boolean(telegramConfig.botToken),
     maskedToken: maskToken(telegramConfig.botToken),
-    chatId: telegramConfig.chatId,
+    botUsername: telegramConfig.botUsername || '',
+    botName: telegramConfig.botName || '',
+    chatId: recipients[0]?.chatId || '',
+    recipients,
     enabled: telegramConfig.enabled,
     preferences: telegramConfig.preferences,
-  });
+  };
+}
+
+app.get('/api/telegram', (req, res) => {
+  res.json(getTelegramPublicState());
 });
 
-app.post('/api/telegram', (req, res) => {
-  const { botToken, chatId, enabled, preferences } = req.body || {};
-  const nextToken = typeof botToken === 'string' && botToken.trim() !== ''
-    ? botToken.trim()
-    : telegramConfig.botToken;
-  const nextChatId = typeof chatId === 'string' ? chatId.trim() : telegramConfig.chatId;
+app.post('/api/telegram', async (req, res) => {
+  const { botToken, chatId, recipients, enabled, preferences } = req.body || {};
+  const hasNewToken = typeof botToken === 'string' && botToken.trim() !== '';
+  const nextToken = hasNewToken ? botToken.trim() : telegramConfig.botToken;
+
+  let nextBotUsername = telegramConfig.botUsername || '';
+  let nextBotName = telegramConfig.botName || '';
+
+  // Validasi token baru (atau token tersimpan jika belum punya username) ke Telegram getMe
+  if (hasNewToken || (nextToken && !nextBotUsername)) {
+    const check = await verifyTelegramBotToken(nextToken);
+    if (!check.ok) {
+      return res.status(400).json({
+        ok: false,
+        error: `Bot Token tidak dapat terhubung: ${check.error}`,
+      });
+    }
+    nextBotUsername = check.username;
+    nextBotName = check.firstName;
+  }
+
+  let nextRecipients = normalizeRecipients(telegramConfig.recipients, telegramConfig.chatId);
+  if (Array.isArray(recipients)) {
+    nextRecipients = normalizeRecipients(recipients);
+  } else if (typeof chatId === 'string' && chatId.trim() !== '') {
+    nextRecipients = normalizeRecipients([...nextRecipients, ...chatId.split(',').map((s) => s.trim()).filter(Boolean)]);
+  }
 
   telegramConfig = {
     botToken: nextToken,
-    chatId: nextChatId,
+    botUsername: nextBotUsername,
+    botName: nextBotName,
+    recipients: nextRecipients,
     enabled: typeof enabled === 'boolean' ? enabled : telegramConfig.enabled,
     preferences: preferences
       ? { ...telegramConfig.preferences, ...preferences }
@@ -662,13 +936,22 @@ app.post('/api/telegram', (req, res) => {
 
   res.json({
     ok: true,
-    configured: Boolean(telegramConfig.botToken && telegramConfig.chatId),
-    hasToken: Boolean(telegramConfig.botToken),
-    maskedToken: maskToken(telegramConfig.botToken),
-    chatId: telegramConfig.chatId,
-    enabled: telegramConfig.enabled,
-    preferences: telegramConfig.preferences,
+    ...getTelegramPublicState(),
   });
+});
+
+app.get('/api/telegram/verify', async (req, res) => {
+  if (!telegramConfig.botToken) {
+    return res.json({ ok: false, configured: false, error: 'Bot Token belum diisi.' });
+  }
+  const check = await verifyTelegramBotToken(telegramConfig.botToken);
+  if (!check.ok) {
+    return res.json({ ok: false, configured: true, error: check.error });
+  }
+  telegramConfig.botUsername = check.username;
+  telegramConfig.botName = check.firstName;
+  saveTelegramConfig(telegramConfig);
+  res.json({ ok: true, configured: true, username: check.username, firstName: check.firstName });
 });
 
 app.post('/api/telegram/test', async (req, res) => {
@@ -678,7 +961,11 @@ app.post('/api/telegram/test', async (req, res) => {
   if (!result.ok) {
     return res.status(400).json({ ok: false, error: result.error });
   }
-  res.json({ ok: true, message: 'Pesan tes berhasil dikirim ke Telegram!' });
+  const msg =
+    result.failed && result.failed.length > 0
+      ? `Pesan tes terkirim ke ${result.sentCount}/${result.total} akun. Gagal pada: ${result.failed.map((f) => `${f.chatId} (${f.error})`).join(', ')}`
+      : `Pesan tes berhasil dikirim ke semua (${result.sentCount}) akun Telegram!`;
+  res.json({ ok: true, message: msg, sentCount: result.sentCount, total: result.total, failed: result.failed });
 });
 
 // ── Jalankan Server ─────────────────────────────────────────

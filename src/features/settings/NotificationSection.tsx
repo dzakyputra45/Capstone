@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useDashboardStore } from '../dashboard/state/reducer';
+import styles from './NotificationSection.module.css';
+
+interface TelegramRecipient {
+  chatId: string;
+  label: string;
+}
 
 export const NotificationSection: React.FC = () => {
   const notifPreferences = useDashboardStore((s) => s.notifPreferences);
@@ -8,13 +14,15 @@ export const NotificationSection: React.FC = () => {
   const [botToken, setBotToken] = useState('');
   const [hasToken, setHasToken] = useState(false);
   const [maskedToken, setMaskedToken] = useState('');
-  const [chatId, setChatId] = useState('');
+  const [botUsername, setBotUsername] = useState('');
+  const [recipients, setRecipients] = useState<TelegramRecipient[]>([]);
+  const [newChatId, setNewChatId] = useState('');
+  const [newLabel, setNewLabel] = useState('');
   const [enabled, setEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ text: string; isError: boolean } | null>(null);
 
-  // Muat konfigurasi Telegram dari server saat halaman dibuka
   useEffect(() => {
     fetch('/api/telegram')
       .then((res) => (res.ok ? res.json() : null))
@@ -22,7 +30,12 @@ export const NotificationSection: React.FC = () => {
         if (!data) return;
         setHasToken(Boolean(data.hasToken));
         setMaskedToken(data.maskedToken || '');
-        setChatId(data.chatId || '');
+        setBotUsername(data.botUsername || '');
+        if (Array.isArray(data.recipients)) {
+          setRecipients(data.recipients);
+        } else if (data.chatId) {
+          setRecipients([{ chatId: data.chatId, label: '' }]);
+        }
         setEnabled(Boolean(data.enabled));
       })
       .catch(() => {
@@ -47,6 +60,67 @@ export const NotificationSection: React.FC = () => {
     syncPrefsToServer({ ...notifPreferences, [key]: checked });
   };
 
+  const saveTelegramConfig = async (nextRecipients: TelegramRecipient[], nextEnabled = enabled) => {
+    const res = await fetch('/api/telegram', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        botToken: botToken.trim() || undefined,
+        recipients: nextRecipients,
+        enabled: nextEnabled,
+        preferences: notifPreferences,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Gagal menyimpan pengaturan');
+
+    setHasToken(Boolean(data.hasToken));
+    setMaskedToken(data.maskedToken || '');
+    setBotUsername(data.botUsername || '');
+    if (Array.isArray(data.recipients)) {
+      setRecipients(data.recipients);
+    }
+    setBotToken('');
+    return data;
+  };
+
+  const handleAddRecipient = async () => {
+    setStatusMsg(null);
+    const cleanId = newChatId.trim();
+    if (!cleanId) return;
+    if (recipients.some((r) => r.chatId === cleanId)) {
+      setStatusMsg({ text: `Chat ID ${cleanId} sudah terdaftar.`, isError: true });
+      return;
+    }
+
+    const updated = [...recipients, { chatId: cleanId, label: newLabel.trim() }];
+    setSaving(true);
+    try {
+      await saveTelegramConfig(updated);
+      setNewChatId('');
+      setNewLabel('');
+      setStatusMsg({ text: `Akun ${cleanId} ditambahkan (${updated.length} terhubung).`, isError: false });
+    } catch (err: any) {
+      setStatusMsg({ text: err.message || 'Gagal menambah akun Telegram.', isError: true });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveRecipient = async (chatIdToRemove: string) => {
+    setStatusMsg(null);
+    const updated = recipients.filter((r) => r.chatId !== chatIdToRemove);
+    setSaving(true);
+    try {
+      await saveTelegramConfig(updated);
+      setStatusMsg({ text: `Akun ${chatIdToRemove} dihapus.`, isError: false });
+    } catch (err: any) {
+      setStatusMsg({ text: err.message || 'Gagal menghapus akun Telegram.', isError: true });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSaveTelegram = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMsg(null);
@@ -55,30 +129,23 @@ export const NotificationSection: React.FC = () => {
       setStatusMsg({ text: 'Masukkan Bot Token dari @BotFather terlebih dahulu.', isError: true });
       return;
     }
-    if (!chatId.trim()) {
-      setStatusMsg({ text: 'Masukkan Chat ID Telegram tujuan.', isError: true });
-      return;
+
+    const nextRecipients = [...recipients];
+    const pendingId = newChatId.trim();
+    if (pendingId && !nextRecipients.some((r) => r.chatId === pendingId)) {
+      nextRecipients.push({ chatId: pendingId, label: newLabel.trim() });
     }
 
     setSaving(true);
     try {
-      const res = await fetch('/api/telegram', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          botToken: botToken.trim() || undefined,
-          chatId: chatId.trim(),
-          enabled,
-          preferences: notifPreferences,
-        }),
+      const data = await saveTelegramConfig(nextRecipients);
+      setNewChatId('');
+      setNewLabel('');
+      const botTag = data.botUsername ? ` (@${data.botUsername})` : '';
+      setStatusMsg({
+        text: `Pengaturan Bot Telegram${botTag} tersimpan (${nextRecipients.length} akun terhubung).`,
+        isError: false,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan pengaturan');
-
-      setHasToken(Boolean(data.hasToken));
-      setMaskedToken(data.maskedToken || '');
-      setBotToken('');
-      setStatusMsg({ text: 'Pengaturan Bot Telegram berhasil disimpan!', isError: false });
     } catch (err: any) {
       setStatusMsg({ text: err.message || 'Gagal terhubung ke server backend.', isError: true });
     } finally {
@@ -95,10 +162,13 @@ export const NotificationSection: React.FC = () => {
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Gagal mengirim pesan tes');
       }
-      setStatusMsg({ text: 'Pesan tes berhasil terkirim ke Telegram! Cek chat bot Anda.', isError: false });
+      setStatusMsg({
+        text: data.message || 'Pesan tes berhasil terkirim ke semua akun Telegram!',
+        isError: Boolean(data.failed && data.failed.length > 0),
+      });
     } catch (err: any) {
       setStatusMsg({
-        text: `Gagal tes kirim: ${err.message}. Pastikan Bot Token, Chat ID, dan server aktif.`,
+        text: `Gagal tes kirim: ${err.message}`,
         isError: true,
       });
     } finally {
@@ -107,173 +177,150 @@ export const NotificationSection: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      <div>
-        <h3 style={{ fontSize: 16, marginBottom: 8, color: 'var(--ink)' }}>Preferensi Notifikasi Pribadi</h3>
-        <p style={{ fontSize: 13, color: 'var(--mute)' }}>
-          Pilih peringatan yang ingin Anda terima di aplikasi dan Telegram.
-        </p>
+    <div className={styles.container}>
+      <div className={styles.sectionHeader}>
+        <h3>Preferensi Notifikasi Pribadi</h3>
+        <p>Pilih peringatan yang ingin Anda terima di aplikasi dan Telegram.</p>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className={styles.prefList}>
         {[
           { key: 'fanOn', title: 'Blower Menyala', sub: 'Pemberitahuan saat blower berganti status ke ON' },
           { key: 'sensorOff', title: 'Sensor Mati', sub: 'Pemberitahuan saat telemetri sensor terputus' },
           { key: 'tempHigh', title: 'Suhu Melewati Ambang', sub: 'Peringatan suhu greenhouse di atas batas' },
           { key: 'espOffline', title: 'Alat Utama Terputus', sub: 'Peringatan ESP32 offline atau kehilangan sinyal' },
         ].map((item) => (
-          <div
-            key={item.key}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '12px 16px',
-              background: 'var(--soft)',
-              borderRadius: 14,
-            }}
-          >
+          <div key={item.key} className={styles.prefRow}>
             <div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{item.title}</div>
-              <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>{item.sub}</div>
+              <div className={styles.prefTitle}>{item.title}</div>
+              <div className={styles.prefSub}>{item.sub}</div>
             </div>
             <input
               type="checkbox"
+              className={styles.checkbox}
               checked={(notifPreferences as any)[item.key]}
               onChange={(e) => handleTogglePref(item.key as keyof typeof notifPreferences, e.target.checked)}
-              style={{ width: 18, height: 18, accentColor: 'var(--gt)', cursor: 'pointer' }}
             />
           </div>
         ))}
       </div>
 
-      {/* Integrasi Telegram (Bot Token + Chat ID) */}
-      <form
-        onSubmit={handleSaveTelegram}
-        style={{ borderTop: '1px solid var(--line)', paddingTop: 18, display: 'flex', flexDirection: 'column', gap: 14 }}
-      >
-        <div>
-          <h3 style={{ fontSize: 16, marginBottom: 6, color: 'var(--ink)' }}>Sambungkan ke Bot Telegram</h3>
-          <p style={{ fontSize: 13, color: 'var(--mute)', lineHeight: 1.5 }}>
-            Masukkan <strong>Bot Token</strong> dari <code>@BotFather</code> dan <strong>Chat ID</strong> Anda (cek lewat <code>@userinfobot</code>). Jangan lupa chat <code>/start</code> ke bot Anda terlebih dahulu.
+      {/* Integrasi Telegram */}
+      <form onSubmit={handleSaveTelegram} className={styles.telegramForm}>
+        <div className={styles.sectionHeader}>
+          <h3>
+            Bot Telegram
+            {botUsername && <span className={styles.botBadge}>@{botUsername}</span>}
+          </h3>
+          <p>
+            Masukkan <strong>Bot Token</strong> dari <code>@BotFather</code> dan tambahkan <strong>Chat ID</strong> tujuan (cek lewat <code>@userinfobot</code>). Setiap akun wajib chat <code>/start</code> ke bot terlebih dahulu.
           </p>
         </div>
 
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '12px 16px',
-            background: 'var(--soft)',
-            borderRadius: 14,
-            cursor: 'pointer',
-          }}
-        >
+        <label className={styles.toggleCard}>
           <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Aktifkan Notifikasi Telegram</div>
-            <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>
-              Kirim peringatan greenhouse otomatis ke Telegram saat server menyala
+            <div className={styles.prefTitle}>Aktifkan Notifikasi Telegram</div>
+            <div className={styles.prefSub}>
+              Kirim peringatan otomatis ke semua akun Telegram yang terhubung
             </div>
           </div>
           <input
             type="checkbox"
+            className={styles.checkbox}
             checked={enabled}
             onChange={(e) => setEnabled(e.target.checked)}
-            style={{ width: 18, height: 18, accentColor: 'var(--gt)', cursor: 'pointer' }}
           />
         </label>
 
-        <div>
-          <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 6, color: 'var(--ink)' }}>
-            Bot Token (API Key dari @BotFather){' '}
-            {hasToken && <span style={{ color: 'var(--ok)', fontWeight: 600 }}>• Tersimpan ({maskedToken})</span>}
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>
+            <span>Bot Token</span>
+            {hasToken && <span className={styles.tokenSaved}>• Tersimpan ({maskedToken})</span>}
           </label>
           <input
             type="password"
+            className={styles.input}
             value={botToken}
             onChange={(e) => setBotToken(e.target.value)}
-            placeholder={hasToken ? 'Kosongkan jika tidak ingin mengganti token' : 'Contoh: 123456789:AAHxxx...'}
-            style={{
-              width: '100%',
-              padding: '10px 14px',
-              borderRadius: 10,
-              border: '1px solid var(--line)',
-              background: 'var(--card)',
-              color: 'var(--ink)',
-              fontSize: 13,
-            }}
+            placeholder={hasToken ? 'Kosongkan jika tidak ingin mengganti bot/token' : 'Contoh: 123456789:AAHxxx...'}
           />
         </div>
 
-        <div>
-          <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 6, color: 'var(--ink)' }}>
-            Chat ID Tujuan (cek di @userinfobot)
+        {/* Daftar Akun Terhubung (kosong jika belum ada) */}
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>
+            <span>Akun Telegram Penerima</span>
+            {recipients.length > 0 && (
+              <span className={styles.tokenSaved}>• {recipients.length} terhubung</span>
+            )}
           </label>
-          <input
-            type="text"
-            value={chatId}
-            onChange={(e) => setChatId(e.target.value)}
-            placeholder="Contoh: 123456789"
-            style={{
-              width: '100%',
-              padding: '10px 14px',
-              borderRadius: 10,
-              border: '1px solid var(--line)',
-              background: 'var(--card)',
-              color: 'var(--ink)',
-              fontSize: 13,
-            }}
-          />
+
+          {recipients.length > 0 && (
+            <div className={styles.recipientList}>
+              {recipients.map((r) => (
+                <div key={r.chatId} className={styles.recipientItem}>
+                  <div className={styles.recipientInfo}>
+                    <span className={styles.onlineDot} />
+                    <span className={styles.recipientName}>
+                      {r.label || 'Akun Telegram'}{' '}
+                      <span className={styles.recipientId}>({r.chatId})</span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.removeBtn}
+                    onClick={() => handleRemoveRecipient(r.chatId)}
+                    disabled={saving}
+                  >
+                    Hapus
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className={styles.addRow}>
+            <input
+              type="text"
+              className={styles.input}
+              value={newChatId}
+              onChange={(e) => setNewChatId(e.target.value)}
+              placeholder="Chat ID (contoh: 1483091535)"
+            />
+            <input
+              type="text"
+              className={styles.input}
+              value={newLabel}
+              onChange={(e) => setNewLabel(e.target.value)}
+              placeholder="Label (opsional, misal: Budi)"
+            />
+            <button
+              type="button"
+              className={styles.addBtn}
+              onClick={handleAddRecipient}
+              disabled={saving || !newChatId.trim()}
+            >
+              + Tambah
+            </button>
+          </div>
         </div>
 
         {statusMsg && (
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 10,
-              fontSize: 13,
-              fontWeight: 600,
-              color: statusMsg.isError ? 'var(--bad)' : 'var(--ok)',
-              background: statusMsg.isError ? 'rgba(161, 38, 38, 0.08)' : 'rgba(31, 107, 69, 0.08)',
-              border: `1px solid ${statusMsg.isError ? 'rgba(161, 38, 38, 0.25)' : 'rgba(31, 107, 69, 0.25)'}`,
-            }}
-          >
+          <div className={`${styles.statusBox} ${statusMsg.isError ? styles.statusErr : styles.statusOk}`}>
             {statusMsg.text}
           </div>
         )}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-          <button
-            type="submit"
-            disabled={saving}
-            style={{
-              padding: '10px 20px',
-              borderRadius: 'var(--radius-pill)',
-              background: 'var(--gold)',
-              color: '#ffffff',
-              fontWeight: 700,
-              fontSize: 13,
-              opacity: saving ? 0.6 : 1,
-            }}
-          >
+        <div className={styles.actionsRow}>
+          <button type="submit" className={styles.primaryBtn} disabled={saving}>
             {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
           </button>
 
           <button
             type="button"
-            disabled={testing || (!hasToken && !botToken)}
+            className={styles.secondaryBtn}
+            disabled={testing || (!hasToken && !botToken) || recipients.length === 0}
             onClick={handleTestTelegram}
-            style={{
-              padding: '10px 20px',
-              borderRadius: 'var(--radius-pill)',
-              background: 'var(--card)',
-              border: '1px solid var(--line)',
-              color: 'var(--gt)',
-              fontWeight: 700,
-              fontSize: 13,
-              opacity: testing || (!hasToken && !botToken) ? 0.5 : 1,
-            }}
           >
             {testing ? 'Mengirim...' : 'Tes Kirim Pesan'}
           </button>

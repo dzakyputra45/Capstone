@@ -1,0 +1,290 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.sectionHeader h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.sectionHeader p {
+  font-size: 13px;
+  color: var(--mute);
+  line-height: 1.5;
+}
+
+.prefList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prefRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--soft);
+  border-radius: 14px;
+}
+
+.prefTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.prefSub {
+  font-size: 11.5px;
+  color: var(--mute);
+}
+
+.checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--gt);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Telegram Section */
+.telegramForm {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.botBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(31, 107, 69, 0.12);
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 700;
+  margin-left: 8px;
+}
+
+.toggleCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--soft);
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tokenSaved {
+  color: var(--ok);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--gt);
+}
+
+/* Connected Accounts List */
+.recipientList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recipientItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+
+.recipientInfo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.onlineDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex-shrink: 0;
+}
+
+.recipientName {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.recipientId {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mute);
+  font-family: monospace;
+}
+
+.removeBtn {
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--bad);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.removeBtn:hover {
+  background: rgba(161, 38, 38, 0.08);
+  border-color: var(--bad);
+}
+
+/* Add Recipient Row */
+.addRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.addBtn {
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.addBtn:hover:not(:disabled) {
+  border-color: var(--gt);
+  color: var(--gt);
+}
+
+.addBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.statusBox {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.statusOk {
+  color: var(--ok);
+  background: rgba(31, 107, 69, 0.08);
+  border: 1px solid rgba(31, 107, 69, 0.25);
+}
+
+.statusErr {
+  color: var(--bad);
+  background: rgba(161, 38, 38, 0.08);
+  border: 1px solid rgba(161, 38, 38, 0.25);
+}
+
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.primaryBtn {
+  padding: 10px 20px;
+  border-radius: var(--radius-pill);
+  background: var(--gold);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.primaryBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.secondaryBtn {
+  padding: 10px 20px;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--gt);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.secondaryBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .addRow {
+    grid-template-columns: 1fr;
+  }
+  .actionsRow {
+    flex-direction: column;
+  }
+  .primaryBtn,
+  .secondaryBtn {
+    width: 100%;
+    text-align: center;
+  }
+}

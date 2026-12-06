@@ -1,6 +1,13 @@
 {
-  "botToken": "9208280920:AAGy6Y7RsI2QNQiH7j57PZQtQ_pX1hJLQHI",
-  "chatId": "1483091535",
+  "botToken": "9210036442:AAGF58CzVEiqi431ZHl9UtFojra2yaie3us",
+  "botUsername": "AnggrekAstutibot",
+  "botName": "@AnggrekAstuti_Bot",
+  "recipients": [
+    {
+      "chatId": "1886546692",
+      "label": "Jack"
+    }
+  ],
   "enabled": true,
   "preferences": {
     "fanOn": true,

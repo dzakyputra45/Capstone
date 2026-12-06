@@ -19,6 +19,7 @@ import { NotificationSection } from '../settings/NotificationSection';
 import { UsersSection } from '../settings/UsersSection';
 import { DevicesSection } from '../settings/DevicesSection';
 import { AuditLogSection } from '../settings/AuditLogSection';
+import { TestingSection } from '../settings/TestingSection';
 
 import styles from './Dashboard.module.css';
 
@@ -31,6 +32,7 @@ const PAGE_TITLES: Record<SidebarTab, string> = {
   users: 'Kelola Pengguna',
   devices: 'Kelola Perangkat IoT',
   audit: 'Log Aktivitas & Audit',
+  testing: 'Mode Testing & Diagnostik',
 };
 
 export const Dashboard: React.FC = () => {
@@ -187,6 +189,15 @@ export const Dashboard: React.FC = () => {
           <RequireRole allowedRoles={['owner']}>
             <div key="audit-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
               <AuditLogSection />
+            </div>
+          </RequireRole>
+        )}
+
+        {/* H. HALAMAN MODE TESTING (OWNER) */}
+        {activeTab === 'testing' && (
+          <RequireRole allowedRoles={['owner']}>
+            <div key="testing-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
+              <TestingSection />
             </div>
           </RequireRole>
         )}

@@ -3,7 +3,16 @@
   min-height: 100vh;
   background: var(--bg-gradient);
   width: 100%;
+  padding-left: 260px;
+  box-sizing: border-box;
+  overflow-x: clip;
   position: relative;
+}
+
+@media (max-width: 1023px) {
+  .dashboardLayout {
+    padding-left: 0;
+  }
 }
 
 /* Subtle dot pattern overlay on the background */
