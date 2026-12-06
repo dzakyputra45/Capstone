@@ -43,18 +43,18 @@ export const DevicesSection: React.FC = () => {
       )}
 
       {/* Detail Perangkat */}
-      <div style={{ background: 'var(--soft)', padding: 20, borderRadius: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
+      <div style={{ background: 'var(--soft)', padding: 18, borderRadius: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>ESP32 Node A (Kontrol Blower & Sensor)</div>
             <div style={{ fontSize: 12, color: 'var(--mute)' }}>ID Perangkat: gh-node-esp32-01</div>
           </div>
-          <span style={{ padding: '4px 12px', borderRadius: 999, background: 'rgba(31, 107, 69, 0.15)', color: 'var(--ok)', fontSize: 12, fontWeight: 700 }}>
+          <span style={{ padding: '4px 12px', borderRadius: 999, background: 'rgba(31, 107, 69, 0.15)', color: 'var(--ok)', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
             Terpasang
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
           <div>
             <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>Versi Firmware</div>
             <div style={{ fontSize: 13, fontWeight: 600 }}>v2.4.1 (OTA Signed)</div>

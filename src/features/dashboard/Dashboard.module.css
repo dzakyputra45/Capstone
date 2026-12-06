@@ -128,24 +128,29 @@
     border-top: 1px solid var(--line);
     display: flex;
     justify-content: space-around;
-    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
+    align-items: center;
+    gap: 2px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
     z-index: 900;
     backdrop-filter: blur(12px);
-    background-color: rgba(255, 255, 255, 0.85);
   }
 
   .navBtn {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    font-size: 11px;
+    justify-content: center;
+    gap: 3px;
+    font-size: 10.5px;
     font-weight: 600;
     color: var(--mute);
-    padding: 4px 16px;
-    border-radius: var(--radius-pill);
+    padding: 6px 4px;
+    border-radius: 12px;
     transition: all 0.2s ease;
+    white-space: nowrap;
   }
 
   .navActive {

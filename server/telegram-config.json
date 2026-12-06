@@ -1,0 +1,12 @@
+{
+  "botToken": "9208280920:AAGy6Y7RsI2QNQiH7j57PZQtQ_pX1hJLQHI",
+  "chatId": "1483091535",
+  "enabled": true,
+  "preferences": {
+    "fanOn": true,
+    "sensorOff": true,
+    "tempHigh": true,
+    "espOffline": true,
+    "telegram": false
+  }
+}

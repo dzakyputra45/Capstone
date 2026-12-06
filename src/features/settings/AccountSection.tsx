@@ -166,12 +166,14 @@ export const AccountSection: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 10,
               padding: '12px 16px',
               background: 'var(--soft)',
               borderRadius: 12,
             }}
           >
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 600 }}>Kunci Sandi (Passkey)</div>
               <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>Masuk biometrik tanpa perlu mengetik sandi</div>
             </div>
@@ -196,12 +198,14 @@ export const AccountSection: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 10,
               padding: '12px 16px',
               background: 'var(--soft)',
               borderRadius: 12,
             }}
           >
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 600 }}>Sesi Perangkat Lain</div>
               <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>Cabut akses masuk dari browser atau ponsel lain</div>
             </div>

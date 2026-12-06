@@ -187,7 +187,7 @@ export const BlowerCard: React.FC = () => {
                 <button
                   className={styles.stepBtn}
                   onClick={() => setDraftUpper(currentUpper - 1)}
-                  disabled={currentUpper <= currentLower + 1}
+                  disabled={currentUpper <= currentLower + 3}
                 >
                   -
                 </button>
@@ -216,7 +216,7 @@ export const BlowerCard: React.FC = () => {
                 <button
                   className={styles.stepBtn}
                   onClick={() => setDraftLower(currentLower + 1)}
-                  disabled={currentLower >= currentUpper - 1}
+                  disabled={currentLower >= currentUpper - 3}
                 >
                   +
                 </button>

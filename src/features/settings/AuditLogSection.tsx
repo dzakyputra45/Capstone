@@ -53,15 +53,16 @@ export const AuditLogSection: React.FC = () => {
                 display: 'flex',
                 alignItems: 'flex-start',
                 justifyContent: 'space-between',
-                padding: '12px 16px',
+                flexWrap: 'wrap',
+                padding: '12px 14px',
                 background: 'var(--soft)',
                 borderRadius: 14,
-                gap: 12,
+                gap: 10,
                 fontSize: 12.5,
               }}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 200px', minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span
                     style={{
                       padding: '2px 8px',

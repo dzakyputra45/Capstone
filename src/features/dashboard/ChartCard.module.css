@@ -249,6 +249,12 @@
     padding: 6px 10px;
     font-size: 11.5px;
   }
+  .tooltipOverlay {
+    position: static;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }
 
 /* ── Disable hover on touch ──────────────────────── */

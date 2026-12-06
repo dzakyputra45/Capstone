@@ -7,6 +7,13 @@ import express from 'express';
 import cors from 'cors';
 import { createServer } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const TELEGRAM_CONFIG_PATH = path.join(__dirname, 'telegram-config.json');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -38,6 +45,91 @@ const state = {
   chartHistory: [],
 };
 
+// ── Konfigurasi & Helper Telegram Bot ───────────────────────
+const DEFAULT_TELEGRAM_CONFIG = {
+  botToken: process.env.TELEGRAM_BOT_TOKEN || '',
+  chatId: process.env.TELEGRAM_CHAT_ID || '',
+  enabled: false,
+  preferences: {
+    fanOn: true,
+    sensorOff: true,
+    tempHigh: true,
+    espOffline: true,
+  },
+};
+
+function loadTelegramConfig() {
+  try {
+    if (fs.existsSync(TELEGRAM_CONFIG_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(TELEGRAM_CONFIG_PATH, 'utf-8'));
+      return {
+        ...DEFAULT_TELEGRAM_CONFIG,
+        ...parsed,
+        preferences: { ...DEFAULT_TELEGRAM_CONFIG.preferences, ...(parsed.preferences || {}) },
+      };
+    }
+  } catch (err) {
+    console.error('[Telegram] Gagal membaca telegram-config.json:', err.message);
+  }
+  return { ...DEFAULT_TELEGRAM_CONFIG, preferences: { ...DEFAULT_TELEGRAM_CONFIG.preferences } };
+}
+
+function saveTelegramConfig(cfg) {
+  try {
+    fs.writeFileSync(TELEGRAM_CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('[Telegram] Gagal menyimpan telegram-config.json:', err.message);
+  }
+}
+
+let telegramConfig = loadTelegramConfig();
+const telegramCooldowns = { tempHigh: 0, sensorOff: 0 };
+const TELEGRAM_ALERT_COOLDOWN_MS = 5 * 60 * 1000; // 5 menit anti-spam
+
+async function sendTelegramMessage(text) {
+  if (!telegramConfig.botToken || !telegramConfig.chatId) {
+    return { ok: false, error: 'Bot Token atau Chat ID belum diisi.' };
+  }
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${telegramConfig.botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: telegramConfig.chatId,
+        text,
+        parse_mode: 'HTML',
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.description || `HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message || 'Gagal menghubungi API Telegram' };
+  }
+}
+
+function sendTelegramAlert(type, text) {
+  if (!telegramConfig.enabled) return;
+  if (!telegramConfig.botToken || !telegramConfig.chatId) return;
+  if (telegramConfig.preferences && telegramConfig.preferences[type] === false) return;
+
+  if (type === 'tempHigh' || type === 'sensorOff') {
+    const now = Date.now();
+    if (now - telegramCooldowns[type] < TELEGRAM_ALERT_COOLDOWN_MS) return;
+    telegramCooldowns[type] = now;
+  }
+
+  sendTelegramMessage(text).then((r) => {
+    if (!r.ok) {
+      console.warn(`[Telegram] Gagal kirim (${type}): ${r.error}`);
+    } else {
+      console.log(`[Telegram] Notifikasi (${type}) terkirim.`);
+    }
+  });
+}
+
 // ESP32 timeout (jika tidak kirim data selama 25 detik -> anggap terputus/kosong)
 const ESP_TIMEOUT_MS = 25_000;
 let espTimeoutTimer = null;
@@ -51,6 +143,10 @@ function markEspOffline() {
     state.fanOn = false;
     broadcastState();
     console.log('[ESP32] Timeout: Status diubah ke OFFLINE & data sensor dikosongkan.');
+    sendTelegramAlert(
+      'espOffline',
+      '🔴 <b>Alat Utama Terputus</b>\nESP32 greenhouse offline atau tidak mengirim data selama 25 detik.'
+    );
   }
 }
 
@@ -67,6 +163,10 @@ function evaluateAutoBlower() {
   if (state.temperature >= state.upperThreshold && !state.fanOn) {
     state.fanOn = true;
     console.log(`[AUTO] Blower NYALA: Suhu ${state.temperature}°C >= Ambang Atas ${state.upperThreshold}°C`);
+    sendTelegramAlert(
+      'fanOn',
+      `🌀 <b>Blower Menyala (Otomatis)</b>\nSuhu greenhouse mencapai <b>${state.temperature}°C</b> (batas atas ${state.upperThreshold}°C).`
+    );
   } else if (state.temperature <= state.lowerThreshold && state.fanOn) {
     state.fanOn = false;
     console.log(`[AUTO] Blower MATI: Suhu ${state.temperature}°C <= Ambang Bawah ${state.lowerThreshold}°C`);
@@ -144,14 +244,20 @@ function handleWsMessage(ws, msg) {
       broadcastState();
       ws.send(JSON.stringify({ type: 'ack', action: 'toggle_fan', fanOn: state.fanOn }));
       console.log(`[WS] Blower manual diubah: ${state.fanOn ? 'NYALA' : 'MATI'}`);
+      if (state.fanOn) {
+        sendTelegramAlert(
+          'fanOn',
+          '🌀 <b>Blower Menyala (Manual)</b>\nBlower dinyalakan secara manual dari dashboard web.'
+        );
+      }
       break;
     }
 
     case 'save_settings': {
       const { upper, lower, expectedVersion, userEmail } = msg;
       if (typeof upper !== 'number' || typeof lower !== 'number') break;
-      if (upper <= lower || upper > 40 || lower < 15) {
-        ws.send(JSON.stringify({ type: 'error', message: 'Nilai ambang tidak valid' }));
+      if (upper - lower < 3 || upper > 40 || lower < 15) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Selisih suhu ambang minimal 3°C (rentang 15–40°C)' }));
         break;
       }
       if (expectedVersion !== undefined && expectedVersion !== state.settingsVersion) {
@@ -210,6 +316,10 @@ app.post('/api/telemetry', (req, res) => {
     state.lastDataTimestamp = Date.now();
     resetEspTimeout();
     broadcastState();
+    sendTelegramAlert(
+      'sensorOff',
+      '⚠️ <b>Sensor DHT11 Tidak Terbaca</b>\nESP32 terhubung, namun pembacaan sensor gagal (NaN).'
+    );
     return res.json({
       ok: true,
       status: 'sensor_error_received',
@@ -232,14 +342,30 @@ app.post('/api/telemetry', (req, res) => {
   }
 
   // Update status sensor
+  const wasOffline = !state.espOnline;
   state.temperature = Math.round(t * 10) / 10;
   state.humidity = Math.round(h * 10) / 10;
   state.sensorOk = true;
   state.espOnline = true;
   state.lastDataTimestamp = Date.now();
 
+  if (wasOffline) {
+    sendTelegramAlert(
+      'espOffline',
+      `🟢 <b>Alat Utama Aktif</b>\nESP32 terhubung ke server.\nSuhu: <b>${state.temperature}°C</b> | Kelembapan: <b>${state.humidity}%</b>`
+    );
+  }
+
   // Evaluasi mode otomatis
   evaluateAutoBlower();
+
+  // Peringatan suhu tinggi ke Telegram (dengan cooldown 5 menit)
+  if (state.temperature >= state.upperThreshold) {
+    sendTelegramAlert(
+      'tempHigh',
+      `🔥 <b>Peringatan Suhu Tinggi</b>\nSuhu greenhouse: <b>${state.temperature}°C</b> | Kelembapan: <b>${state.humidity}%</b>\nMelewati ambang batas ${state.upperThreshold}°C.`
+    );
+  }
 
   // Rekam riwayat titik grafik
   const now = new Date();
@@ -333,8 +459,8 @@ app.post('/api/command', (req, res) => {
   }
 
   if (action === 'save_settings') {
-    if (typeof upper !== 'number' || typeof lower !== 'number' || upper <= lower) {
-      return res.status(400).json({ error: 'Nilai ambang batas tidak valid' });
+    if (typeof upper !== 'number' || typeof lower !== 'number' || upper - lower < 3 || upper > 40 || lower < 15) {
+      return res.status(400).json({ error: 'Selisih suhu ambang minimal 3°C (rentang 15–40°C)' });
     }
     if (expectedVersion !== undefined && expectedVersion !== state.settingsVersion) {
       return res.status(409).json({
@@ -498,6 +624,61 @@ app.get('/api/reports/export', (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   res.send(csv);
+});
+
+// ── Endpoint Konfigurasi & Tes Telegram Bot ─────────────────
+function maskToken(token) {
+  if (!token || token.length < 12) return token ? '••••••' : '';
+  return `${token.slice(0, 6)}••••••${token.slice(-4)}`;
+}
+
+app.get('/api/telegram', (req, res) => {
+  res.json({
+    configured: Boolean(telegramConfig.botToken && telegramConfig.chatId),
+    hasToken: Boolean(telegramConfig.botToken),
+    maskedToken: maskToken(telegramConfig.botToken),
+    chatId: telegramConfig.chatId,
+    enabled: telegramConfig.enabled,
+    preferences: telegramConfig.preferences,
+  });
+});
+
+app.post('/api/telegram', (req, res) => {
+  const { botToken, chatId, enabled, preferences } = req.body || {};
+  const nextToken = typeof botToken === 'string' && botToken.trim() !== ''
+    ? botToken.trim()
+    : telegramConfig.botToken;
+  const nextChatId = typeof chatId === 'string' ? chatId.trim() : telegramConfig.chatId;
+
+  telegramConfig = {
+    botToken: nextToken,
+    chatId: nextChatId,
+    enabled: typeof enabled === 'boolean' ? enabled : telegramConfig.enabled,
+    preferences: preferences
+      ? { ...telegramConfig.preferences, ...preferences }
+      : telegramConfig.preferences,
+  };
+  saveTelegramConfig(telegramConfig);
+
+  res.json({
+    ok: true,
+    configured: Boolean(telegramConfig.botToken && telegramConfig.chatId),
+    hasToken: Boolean(telegramConfig.botToken),
+    maskedToken: maskToken(telegramConfig.botToken),
+    chatId: telegramConfig.chatId,
+    enabled: telegramConfig.enabled,
+    preferences: telegramConfig.preferences,
+  });
+});
+
+app.post('/api/telegram/test', async (req, res) => {
+  const result = await sendTelegramMessage(
+    '🌿 <b>Tes Notifikasi Anggrek Astuti</b>\nKoneksi Bot Telegram ke server greenhouse berhasil!'
+  );
+  if (!result.ok) {
+    return res.status(400).json({ ok: false, error: result.error });
+  }
+  res.json({ ok: true, message: 'Pesan tes berhasil dikirim ke Telegram!' });
 });
 
 // ── Jalankan Server ─────────────────────────────────────────

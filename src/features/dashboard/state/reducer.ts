@@ -166,9 +166,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     if (data.espOnline !== undefined) updates.espOnline = data.espOnline;
     if (data.fanOn !== undefined) updates.fanOn = data.fanOn;
     if (data.mode !== undefined) updates.mode = data.mode;
-    if (data.upperThreshold !== undefined) updates.upperThreshold = data.upperThreshold;
-    if (data.lowerThreshold !== undefined) updates.lowerThreshold = data.lowerThreshold;
-    if (data.settingsVersion !== undefined) updates.savedVersion = data.settingsVersion;
+    if (data.upperThreshold !== undefined && !prev.isSettingsDirty) updates.upperThreshold = data.upperThreshold;
+    if (data.lowerThreshold !== undefined && !prev.isSettingsDirty) updates.lowerThreshold = data.lowerThreshold;
+    // Jangan timpa savedVersion lokal dengan versi server in-memory yang baru restart (v1)
     if (data.chartHistory && Array.isArray(data.chartHistory)) {
       updates.chartHistory = data.chartHistory;
     }
@@ -246,7 +246,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   setDraftUpper: (val: number) => {
     const cur = get();
     const curLower = cur.draftLower ?? cur.lowerThreshold;
-    if (val <= curLower) return;
+    if (val < curLower + 3) return;
     if (val > 40) val = 40;
     set({
       draftUpper: val,
@@ -257,7 +257,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   setDraftLower: (val: number) => {
     const cur = get();
     const curUpper = cur.draftUpper ?? cur.upperThreshold;
-    if (val >= curUpper) return;
+    if (val > curUpper - 3) return;
     if (val < 15) val = 15;
     set({
       draftLower: val,
@@ -283,8 +283,14 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const upper = cur.draftUpper ?? cur.upperThreshold;
     const lower = cur.draftLower ?? cur.lowerThreshold;
 
+    if (upper - lower < 3) {
+      set({ settingsNotice: 'Selisih suhu ambang atas dan bawah minimal 3°C.' });
+      return;
+    }
+
     try {
-      const updated = api.saveSettings(cur.savedVersion, upper, lower, userEmail);
+      const latestLocal = api.getSettings();
+      const updated = api.saveSettings(latestLocal.version, upper, lower, userEmail);
       
       // Kirim sinkronisasi ke backend
       fetch('/api/command', {
@@ -294,7 +300,6 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
           action: 'save_settings',
           upper,
           lower,
-          expectedVersion: cur.savedVersion,
           userEmail,
         }),
       }).catch(() => {});
@@ -310,7 +315,17 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       });
       setTimeout(() => set({ settingsNotice: null }), 3000);
     } catch (err: any) {
-      alert(err.message || 'Gagal menyimpan');
+      const reloaded = api.getSettings();
+      set({
+        upperThreshold: reloaded.upperThreshold,
+        lowerThreshold: reloaded.lowerThreshold,
+        savedVersion: reloaded.version,
+        draftUpper: null,
+        draftLower: null,
+        isSettingsDirty: false,
+        settingsNotice: err.message || 'Gagal menyimpan pengaturan',
+      });
+      setTimeout(() => set({ settingsNotice: null }), 4000);
     }
   },
 
@@ -408,6 +423,17 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const cur = get();
     const nextOk = !cur.sensorOk;
     set({ sensorOk: nextOk });
+    if (cur.espOnline) {
+      fetch('/api/telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          nextOk
+            ? { t: cur.temperature ?? 27.5, h: cur.humidity ?? 68 }
+            : { sensorOk: false, t: null, h: null }
+        ),
+      }).catch(() => {});
+    }
     if (!nextOk) {
       cur.addNotification({
         type: 'sensor',
@@ -420,22 +446,32 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   toggleEspSimulation: () => {
     const cur = get();
     const nextEsp = !cur.espOnline;
+    const simT = cur.temperature ?? 27.5;
+    const simH = cur.humidity ?? 68;
     set({
       espOnline: nextEsp,
+      sensorOk: nextEsp ? true : false,
+      temperature: nextEsp ? simT : null,
+      humidity: nextEsp ? simH : null,
       fanOn: nextEsp ? cur.fanOn : false,
       timerRunning: false,
     });
-    if (!nextEsp) {
-      cur.addNotification({
-        type: 'esp',
-        title: 'Alat Utama Terputus',
-        message: 'Alat utama (ESP32) terputus. Kontrol blower ditangguhkan.',
-      });
-    } else {
+    if (nextEsp) {
+      fetch('/api/telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ t: simT, h: simH }),
+      }).catch(() => {});
       cur.addNotification({
         type: 'esp',
         title: 'Alat Utama Aktif',
         message: 'Alat utama terhubung kembali.',
+      });
+    } else {
+      cur.addNotification({
+        type: 'esp',
+        title: 'Alat Utama Terputus',
+        message: 'Alat utama (ESP32) terputus. Kontrol blower ditangguhkan.',
       });
     }
   },
@@ -445,6 +481,13 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     if (!cur.sensorOk || cur.temperature === null) return;
     const nextT = Math.min(42, Math.round((cur.temperature + 3) * 10) / 10);
     set({ temperature: nextT });
+    if (cur.espOnline) {
+      fetch('/api/telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ t: nextT, h: cur.humidity ?? 65 }),
+      }).catch(() => {});
+    }
   },
 
   tickTelemetryData: (newT, newH) => {
