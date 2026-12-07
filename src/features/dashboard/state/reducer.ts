@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { BlowerMode } from '../../../lib/schemas';
-import { api, type ServerSettings } from '../../../lib/api';
+import { api } from '../../../lib/api';
 
 export interface NotificationItem {
   id: string;
@@ -12,9 +12,35 @@ export interface NotificationItem {
 }
 
 export interface ChartPoint {
+  ts?: number;
   t: number;
   h: number;
   label: string;
+}
+
+export interface BlowerStats {
+  activeSecondsToday: number;
+  cyclesToday: number;
+  estimatedKwhToday: number;
+}
+
+const STORAGE_NOTIF_PREFS = 'aa_notif_prefs';
+
+function loadNotifPreferences() {
+  const defaults = {
+    fanOn: true,
+    sensorOff: true,
+    tempHigh: true,
+    espOffline: true,
+    telegram: false,
+  };
+  try {
+    const raw = localStorage.getItem(STORAGE_NOTIF_PREFS);
+    if (!raw) return defaults;
+    return { ...defaults, ...JSON.parse(raw) };
+  } catch {
+    return defaults;
+  }
 }
 
 export interface DashboardState {
@@ -27,6 +53,7 @@ export interface DashboardState {
   espOnline: boolean;
   lastUpdateSecondsAgo: number;
   lastDataTimestamp: number;
+  blowerStats: BlowerStats;
 
   // Settings
   upperThreshold: number;
@@ -70,7 +97,7 @@ export interface DashboardState {
   setDraftUpper: (val: number) => void;
   setDraftLower: (val: number) => void;
   setDraftDiff5: () => void;
-  saveSettings: (userEmail: string) => void;
+  saveSettings: () => Promise<void>;
   cancelDraft: () => void;
 
   setTimerType: (type: 'once' | 'cycle') => void;
@@ -97,14 +124,10 @@ export interface DashboardState {
   applyServerState: (data: any) => void;
 
   // Heartbeat internal ticks
-  tickTelemetryData: (newT: number | null, newH: number | null) => void;
   tickSeconds: () => void;
 }
 
-const initialSettings: ServerSettings = api.getSettings();
-
 export const useDashboardStore = create<DashboardState>((set, get) => ({
-  // Default awal KOSONG saat sensor belum terhubung
   temperature: null,
   humidity: null,
   sensorOk: false,
@@ -113,12 +136,13 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   espOnline: false,
   lastUpdateSecondsAgo: 0,
   lastDataTimestamp: 0,
+  blowerStats: { activeSecondsToday: 0, cyclesToday: 0, estimatedKwhToday: 0 },
 
-  upperThreshold: initialSettings.upperThreshold,
-  lowerThreshold: initialSettings.lowerThreshold,
+  upperThreshold: 30,
+  lowerThreshold: 25,
   draftUpper: null,
   draftLower: null,
-  savedVersion: initialSettings.version,
+  savedVersion: 1,
   isSettingsDirty: false,
   settingsNotice: null,
 
@@ -143,19 +167,12 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     },
   ],
   notifDrawerOpen: false,
-  notifPreferences: {
-    fanOn: true,
-    sensorOff: true,
-    tempHigh: true,
-    espOffline: true,
-    telegram: false,
-  },
+  notifPreferences: loadNotifPreferences(),
 
   activeChartTab: 'suhu',
   chartHistory: [],
   modeNotice: null,
 
-  // Menerima update real-time dari backend WebSocket / REST
   applyServerState: (data) => {
     const prev = get();
     const updates: Partial<DashboardState> = {};
@@ -168,16 +185,25 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     if (data.mode !== undefined) updates.mode = data.mode;
     if (data.upperThreshold !== undefined && !prev.isSettingsDirty) updates.upperThreshold = data.upperThreshold;
     if (data.lowerThreshold !== undefined && !prev.isSettingsDirty) updates.lowerThreshold = data.lowerThreshold;
-    // Jangan timpa savedVersion lokal dengan versi server in-memory yang baru restart (v1)
-    if (data.chartHistory && Array.isArray(data.chartHistory)) {
-      updates.chartHistory = data.chartHistory;
-    }
+    if (typeof data.settingsVersion === 'number') updates.savedVersion = data.settingsVersion;
+    if (Array.isArray(data.chartHistory)) updates.chartHistory = data.chartHistory;
+    if (data.blowerStats) updates.blowerStats = data.blowerStats;
+
+    if (data.timerType !== undefined) updates.timerType = data.timerType;
+    if (data.timerOnHours !== undefined) updates.timerOnHours = data.timerOnHours;
+    if (data.timerOffHours !== undefined) updates.timerOffHours = data.timerOffHours;
+    if (data.timerSafety !== undefined) updates.timerSafety = data.timerSafety;
+    if (data.timerRunning !== undefined) updates.timerRunning = data.timerRunning;
+    if (data.timerPhase !== undefined) updates.timerPhase = data.timerPhase;
+    if (data.timerRemainingSeconds !== undefined) updates.timerRemainingSeconds = data.timerRemainingSeconds;
+    if (data.timerTotalSeconds !== undefined) updates.timerTotalSeconds = data.timerTotalSeconds;
+    if (data.timerSpeedMultiplier !== undefined) updates.timerSpeedMultiplier = data.timerSpeedMultiplier;
+
     if (data.lastDataTimestamp) {
       updates.lastDataTimestamp = data.lastDataTimestamp;
       updates.lastUpdateSecondsAgo = Math.max(0, Math.floor((Date.now() - data.lastDataTimestamp) / 1000));
     }
 
-    // Deteksi perubahan status online/offline untuk notifikasi otomatis
     if (data.espOnline !== undefined && data.espOnline !== prev.espOnline) {
       if (data.espOnline) {
         prev.addNotification({
@@ -194,11 +220,18 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       }
     }
 
+    if (prev.timerRunning && data.timerRunning === false && data.mode === 'timer') {
+      prev.addNotification({
+        type: 'fan',
+        title: 'Timer Selesai',
+        message: 'Siklus timer selesai, blower dimatikan.',
+      });
+    }
+
     set(updates);
   },
 
   setMode: (newMode: BlowerMode) => {
-    // Ganti mode menghentikan timer yang berjalan dan mematikan blower
     set({
       mode: newMode,
       timerRunning: false,
@@ -206,18 +239,15 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       modeNotice: `Mode ${newMode === 'auto' ? 'Otomatis' : newMode === 'manual' ? 'Manual' : 'Timer'} aktif`,
     });
 
-    // Kirim ke backend
-    fetch('/api/command', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'set_mode', mode: newMode }),
-    }).catch(() => {});
+    api.sendCommand({ action: 'set_mode', mode: newMode }).catch((err: any) => {
+      set({ modeNotice: err.message || 'Gagal mengubah mode' });
+    });
 
     setTimeout(() => {
-      if (get().modeNotice?.includes(newMode)) {
+      if (get().modeNotice) {
         set({ modeNotice: null });
       }
-    }, 2200);
+    }, 2400);
   },
 
   toggleFanManual: () => {
@@ -227,12 +257,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const nextState = !fanOn;
     set({ fanOn: nextState });
 
-    // Kirim ke backend
-    fetch('/api/command', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'toggle_fan' }),
-    }).catch(() => {});
+    api.sendCommand({ action: 'toggle_fan' }).catch((err: any) => {
+      set({ fanOn, modeNotice: err.message || 'Gagal mengontrol blower' });
+    });
 
     if (nextState) {
       addNotification({
@@ -248,10 +275,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const curLower = cur.draftLower ?? cur.lowerThreshold;
     if (val < curLower + 3) return;
     if (val > 40) val = 40;
-    set({
-      draftUpper: val,
-      isSettingsDirty: true,
-    });
+    set({ draftUpper: val, isSettingsDirty: true });
   },
 
   setDraftLower: (val: number) => {
@@ -259,10 +283,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const curUpper = cur.draftUpper ?? cur.upperThreshold;
     if (val > curUpper - 3) return;
     if (val < 15) val = 15;
-    set({
-      draftLower: val,
-      isSettingsDirty: true,
-    });
+    set({ draftLower: val, isSettingsDirty: true });
   },
 
   setDraftDiff5: () => {
@@ -278,7 +299,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     }
   },
 
-  saveSettings: (userEmail: string) => {
+  saveSettings: async () => {
     const cur = get();
     const upper = cur.draftUpper ?? cur.upperThreshold;
     const lower = cur.draftLower ?? cur.lowerThreshold;
@@ -289,55 +310,51 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     }
 
     try {
-      const latestLocal = api.getSettings();
-      const updated = api.saveSettings(latestLocal.version, upper, lower, userEmail);
-      
-      // Kirim sinkronisasi ke backend
-      fetch('/api/command', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'save_settings',
-          upper,
-          lower,
-          userEmail,
-        }),
-      }).catch(() => {});
+      const updated = await api.sendCommand({
+        action: 'save_settings',
+        upper,
+        lower,
+        expectedVersion: cur.savedVersion,
+      });
 
       set({
-        upperThreshold: updated.upperThreshold,
-        lowerThreshold: updated.lowerThreshold,
+        upperThreshold: updated.upper,
+        lowerThreshold: updated.lower,
         savedVersion: updated.version,
         draftUpper: null,
         draftLower: null,
         isSettingsDirty: false,
-        settingsNotice: `Pengaturan disimpan: nyala di ${updated.upperThreshold}°, mati di ${updated.lowerThreshold}°`,
+        settingsNotice: `Pengaturan disimpan: nyala di ${updated.upper}°, mati di ${updated.lower}°`,
       });
       setTimeout(() => set({ settingsNotice: null }), 3000);
     } catch (err: any) {
-      const reloaded = api.getSettings();
-      set({
-        upperThreshold: reloaded.upperThreshold,
-        lowerThreshold: reloaded.lowerThreshold,
-        savedVersion: reloaded.version,
-        draftUpper: null,
-        draftLower: null,
-        isSettingsDirty: false,
-        settingsNotice: err.message || 'Gagal menyimpan pengaturan',
-      });
+      try {
+        const latest = await api.getSettings();
+        set({
+          upperThreshold: latest.upperThreshold,
+          lowerThreshold: latest.lowerThreshold,
+          savedVersion: latest.version,
+          draftUpper: null,
+          draftLower: null,
+          isSettingsDirty: false,
+          settingsNotice: err.message || 'Gagal menyimpan pengaturan',
+        });
+      } catch {
+        set({ settingsNotice: err.message || 'Gagal terhubung ke server' });
+      }
       setTimeout(() => set({ settingsNotice: null }), 4000);
     }
   },
 
   cancelDraft: () => {
-    set({
-      draftUpper: null,
-      draftLower: null,
-      isSettingsDirty: false,
-    });
+    set({ draftUpper: null, draftLower: null, isSettingsDirty: false });
   },
 
-  setTimerType: (type) => set({ timerType: type }),
+  setTimerType: (type) => {
+    set({ timerType: type });
+    api.sendCommand({ action: 'set_timer_config', timerType: type }).catch(() => {});
+  },
+
   setTimerOnHours: (hours) => {
     const clamped = Math.min(12, Math.max(0.5, hours));
     set({
@@ -345,12 +362,20 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       timerTotalSeconds: clamped * 3600,
       timerRemainingSeconds: clamped * 3600,
     });
+    api.sendCommand({ action: 'set_timer_config', timerOnHours: clamped }).catch(() => {});
   },
+
   setTimerOffHours: (hours) => {
     const clamped = Math.min(24, Math.max(0.5, hours));
     set({ timerOffHours: clamped });
+    api.sendCommand({ action: 'set_timer_config', timerOffHours: clamped }).catch(() => {});
   },
-  toggleTimerSafety: () => set((s) => ({ timerSafety: !s.timerSafety })),
+
+  toggleTimerSafety: () => {
+    const next = !get().timerSafety;
+    set({ timerSafety: next });
+    api.sendCommand({ action: 'set_timer_config', timerSafety: next }).catch(() => {});
+  },
 
   startTimer: () => {
     const cur = get();
@@ -363,6 +388,17 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       timerTotalSeconds: totalSec,
       fanOn: true,
     });
+    api
+      .sendCommand({
+        action: 'start_timer',
+        timerType: cur.timerType,
+        timerOnHours: cur.timerOnHours,
+        timerOffHours: cur.timerOffHours,
+        timerSafety: cur.timerSafety,
+      })
+      .catch((err: any) => {
+        set({ timerRunning: false, fanOn: false, modeNotice: err.message || 'Gagal menjalankan timer' });
+      });
     cur.addNotification({
       type: 'fan',
       title: 'Blower Menyala (Timer)',
@@ -371,11 +407,8 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   },
 
   stopTimer: (reason) => {
-    set({
-      timerRunning: false,
-      fanOn: false,
-      timerPhase: 'mati',
-    });
+    set({ timerRunning: false, fanOn: false, timerPhase: 'mati' });
+    api.sendCommand({ action: 'stop_timer' }).catch(() => {});
     if (reason) {
       get().addNotification({
         type: 'fan',
@@ -386,9 +419,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   },
 
   toggleTimerSpeedMultiplier: () => {
-    set((s) => ({
-      timerSpeedMultiplier: s.timerSpeedMultiplier === 1 ? 60 : 1,
-    }));
+    const next = get().timerSpeedMultiplier === 1 ? 60 : 1;
+    set({ timerSpeedMultiplier: next });
+    api.sendCommand({ action: 'set_timer_config', timerSpeedMultiplier: next }).catch(() => {});
   },
 
   setChartTab: (tab) => set({ activeChartTab: tab }),
@@ -403,7 +436,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 
   addNotification: (item) => {
     const newNotif: NotificationItem = {
-      id: 'n-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+      id: 'n-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
       timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
       read: false,
       ...item,
@@ -414,9 +447,15 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   },
 
   updateNotifPreference: (key, val) => {
-    set((s) => ({
-      notifPreferences: { ...s.notifPreferences, [key]: val },
-    }));
+    set((s) => {
+      const next = { ...s.notifPreferences, [key]: val };
+      try {
+        localStorage.setItem(STORAGE_NOTIF_PREFS, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return { notifPreferences: next };
+    });
   },
 
   toggleSensorSimulation: () => {
@@ -450,7 +489,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const simH = cur.humidity ?? 68;
     set({
       espOnline: nextEsp,
-      sensorOk: nextEsp ? true : false,
+      sensorOk: nextEsp,
       temperature: nextEsp ? simT : null,
       humidity: nextEsp ? simH : null,
       fanOn: nextEsp ? cur.fanOn : false,
@@ -468,6 +507,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
         message: 'Alat utama terhubung kembali.',
       });
     } else {
+      api.sendCommand({ action: 'reset_sensor' }).catch(() => {});
       cur.addNotification({
         type: 'esp',
         title: 'Alat Utama Terputus',
@@ -490,91 +530,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     }
   },
 
-  tickTelemetryData: (newT, newH) => {
-    const cur = get();
-    if (!cur.espOnline) return;
-
-    // Mode otomatis blower logic
-    let nextFanOn = cur.fanOn;
-    if (cur.mode === 'auto' && cur.sensorOk && newT !== null) {
-      if (newT >= cur.upperThreshold && !cur.fanOn) {
-        nextFanOn = true;
-        cur.addNotification({
-          type: 'fan',
-          title: 'Blower Menyala (Otomatis)',
-          message: `Suhu mencapai ${newT.toFixed(1)}°C (ambang atas ${cur.upperThreshold}°C).`,
-        });
-      } else if (newT <= cur.lowerThreshold && cur.fanOn) {
-        nextFanOn = false;
-        cur.addNotification({
-          type: 'fan',
-          title: 'Blower Dimatikan (Otomatis)',
-          message: `Suhu telah turun ke ${newT.toFixed(1)}°C (ambang bawah ${cur.lowerThreshold}°C).`,
-        });
-      }
-    }
-
-    set({
-      temperature: cur.sensorOk ? newT : null,
-      humidity: cur.sensorOk ? newH : null,
-      fanOn: nextFanOn,
-      lastUpdateSecondsAgo: 0,
-      lastDataTimestamp: Date.now(),
-    });
-  },
-
   tickSeconds: () => {
     const cur = get();
-    const nextAgo = Math.floor((Date.now() - cur.lastDataTimestamp) / 1000);
-
-    // Timer processing
-    if (cur.timerRunning && cur.mode === 'timer' && cur.espOnline) {
-      const step = 1 * cur.timerSpeedMultiplier;
-      const nextRemaining = cur.timerRemainingSeconds - step;
-
-      // Pengaman check: jika pengaman aktif dan t >= atas+2, paksa nyala
-      const safetyTriggered =
-        cur.timerSafety && cur.sensorOk && cur.temperature !== null && cur.temperature >= cur.upperThreshold + 2;
-
-      if (nextRemaining <= 0) {
-        if (cur.timerType === 'once') {
-          get().stopTimer('Timer selesai, blower dimatikan.');
-          return;
-        } else {
-          // Cycle
-          if (cur.timerPhase === 'nyala') {
-            // Pindah ke fase mati
-            const offSec = cur.timerOffHours * 3600;
-            set({
-              timerPhase: 'mati',
-              timerRemainingSeconds: offSec,
-              timerTotalSeconds: offSec,
-              fanOn: safetyTriggered,
-              lastUpdateSecondsAgo: nextAgo,
-            });
-          } else {
-            // Pindah ke fase nyala
-            const onSec = cur.timerOnHours * 3600;
-            set({
-              timerPhase: 'nyala',
-              timerRemainingSeconds: onSec,
-              timerTotalSeconds: onSec,
-              fanOn: true,
-              lastUpdateSecondsAgo: nextAgo,
-            });
-          }
-          return;
-        }
-      }
-
-      set({
-        timerRemainingSeconds: nextRemaining,
-        fanOn: cur.timerPhase === 'nyala' || safetyTriggered,
-        lastUpdateSecondsAgo: nextAgo,
-      });
-      return;
-    }
-
+    const nextAgo = cur.lastDataTimestamp ? Math.max(0, Math.floor((Date.now() - cur.lastDataTimestamp) / 1000)) : 0;
     set({ lastUpdateSecondsAgo: nextAgo });
   },
 }));

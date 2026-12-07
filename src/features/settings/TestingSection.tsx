@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { thresholdSchema, timerSchema, telemetryReadingSchema } from '../../lib/schemas';
 import { getVerdict } from '../dashboard/state/rules';
+import { authFetch, getAuthToken } from '../../lib/api';
 import styles from './TestingSection.module.css';
 
 type CheckStatus = 'idle' | 'pass' | 'warn' | 'fail';
@@ -66,7 +67,8 @@ export const TestingSection: React.FC = () => {
       const t0 = performance.now();
       const wsResult = await new Promise<CheckResult>((resolve) => {
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${proto}//${window.location.host}/ws`;
+        const token = getAuthToken();
+        const wsUrl = `${proto}//${window.location.host}/ws${token ? `?token=${encodeURIComponent(token)}` : ''}`;
         let settled = false;
         const timer = setTimeout(() => {
           if (!settled) {
@@ -160,8 +162,8 @@ export const TestingSection: React.FC = () => {
       const t0 = performance.now();
       try {
         const [cfgRes, verifyRes] = await Promise.all([
-          fetch('/api/telegram'),
-          fetch('/api/telegram/verify'),
+          authFetch('/api/telegram'),
+          authFetch('/api/telegram/verify'),
         ]);
         const ms = Math.round(performance.now() - t0);
         const cfg = cfgRes.ok ? await cfgRes.json() : null;
@@ -228,8 +230,8 @@ export const TestingSection: React.FC = () => {
       try {
         const now = new Date();
         const [mRes, dRes] = await Promise.all([
-          fetch(`/api/reports/monthly?year=${now.getFullYear()}`),
-          fetch(`/api/reports/daily?year=${now.getFullYear()}&month=${now.getMonth() + 1}`),
+          authFetch(`/api/reports/monthly?year=${now.getFullYear()}`),
+          authFetch(`/api/reports/daily?year=${now.getFullYear()}&month=${now.getMonth() + 1}`),
         ]);
         const ms = Math.round(performance.now() - t0);
         if (!mRes.ok || !dRes.ok) throw new Error('Salah satu endpoint laporan gagal');
@@ -257,9 +259,9 @@ export const TestingSection: React.FC = () => {
     {
       try {
         const thOk = thresholdSchema.safeParse({ upper: 30, lower: 25 }).success;
-        const thBad = !thresholdSchema.safeParse({ upper: 24, lower: 28 }).success;
-        const tmOk = timerSchema.safeParse(30).success;
-        const telOk = telemetryReadingSchema.safeParse({ temperature: 28.5, humidity: 65, timestamp: new Date().toISOString() }).success;
+        const thBad = !thresholdSchema.safeParse({ upper: 26, lower: 25 }).success;
+        const tmOk = timerSchema.safeParse({ type: 'once', onDuration: 1, safe: true }).success;
+        const telOk = telemetryReadingSchema.safeParse({ t: 28.5, h: 65 }).success;
         const verdict = getVerdict({
           temperature: 34,
           humidity: 55,
@@ -300,20 +302,19 @@ export const TestingSection: React.FC = () => {
     {
       try {
         const sess = JSON.parse(localStorage.getItem('aa_session') || 'null');
-        const users = JSON.parse(localStorage.getItem('aa_users') || '[]');
-        if (sess?.user?.email && Array.isArray(users) && users.length > 0) {
+        if (sess?.token && sess?.user?.email) {
           results.push({
             id: 'storage',
             name: '7. Integritas Sesi & Penyimpanan Lokal',
             status: 'pass',
-            detail: `Sesi aktif (${sess.user.name} • ${sess.user.role}), ${users.length} akun tersimpan.`,
+            detail: `Sesi aktif (${sess.user.name} • ${sess.user.role}) dengan token server terverifikasi.`,
           });
         } else {
           results.push({
             id: 'storage',
             name: '7. Integritas Sesi & Penyimpanan Lokal',
             status: 'warn',
-            detail: 'Data sesi atau daftar pengguna di localStorage tidak lengkap.',
+            detail: 'Token sesi di localStorage tidak lengkap.',
             fixHint: 'Coba keluar lalu masuk ulang ke akun.',
           });
         }

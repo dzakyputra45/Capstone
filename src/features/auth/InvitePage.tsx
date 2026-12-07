@@ -1,58 +1,47 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { api, MIN_PASSWORD_LEN, MAX_PASSWORD_LEN, type User } from '../../lib/api';
+import { api, MIN_PASSWORD_LEN, MAX_PASSWORD_LEN, type InviteInfo } from '../../lib/api';
 import styles from './InvitePage.module.css';
-
-interface InvitePayload {
-  token: string;
-  name: string;
-  email: string;
-  role: 'owner' | 'operator' | 'pengamat';
-  createdAt: number;
-  used: boolean;
-}
 
 export const InvitePage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
 
-  const [invite, setInvite] = useState<InvitePayload | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [invite, setInvite] = useState<InviteInfo | null>(null);
+  const [loadingInvite, setLoadingInvite] = useState<boolean>(Boolean(token));
+  const [errorMsg, setErrorMsg] = useState<string | null>(token ? null : 'Tautan undangan tidak lengkap.');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
-    if (!token) {
-      setErrorMsg('Tautan undangan tidak lengkap.');
-      return;
-    }
+    if (!token) return;
+    let cancelled = false;
 
-    const raw = localStorage.getItem('invite_' + token);
-    if (!raw) {
-      setErrorMsg('Tautan undangan tidak ditemukan atau sudah tidak berlaku.');
-      return;
-    }
+    api
+      .getInviteInfo(token)
+      .then((info) => {
+        if (!cancelled) {
+          setInvite(info);
+          setErrorMsg(null);
+        }
+      })
+      .catch((err: any) => {
+        if (!cancelled) {
+          setErrorMsg(err.message || 'Tautan undangan tidak ditemukan atau sudah tidak berlaku.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInvite(false);
+      });
 
-    try {
-      const parsed: InvitePayload = JSON.parse(raw);
-      // Validasi 48 jam
-      const isExpired = Date.now() - parsed.createdAt > 48 * 60 * 60 * 1000;
-      if (isExpired) {
-        setErrorMsg('Tautan undangan telah kedaluwarsa (masa berlaku 48 jam).');
-        return;
-      }
-      if (parsed.used) {
-        setErrorMsg('Tautan undangan ini sudah pernah digunakan.');
-        return;
-      }
-      setInvite(parsed);
-    } catch {
-      setErrorMsg('Format data undangan rusak.');
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [token]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!invite || !token) return;
 
@@ -65,26 +54,15 @@ export const InvitePage: React.FC = () => {
       return;
     }
 
-    // Buat user baru
-    const users: User[] = api.getUsers();
-    const newUser: User = {
-      id: 'u-' + Date.now(),
-      name: invite.name,
-      email: invite.email,
-      role: invite.role,
-      isActive: true,
-      createdAt: new Date().toISOString(),
-    };
-    users.push(newUser);
-    localStorage.setItem('aa_users', JSON.stringify(users));
-    api.setUserPassword(invite.email, password);
-
-    // Tandai token used
-    invite.used = true;
-    localStorage.setItem('invite_' + token, JSON.stringify(invite));
-
-    api.addAudit(invite.email, 'INVITE_ACCEPTED', `Akun dibuat via undangan dengan peran ${invite.role}`);
-    setSuccess(true);
+    setSubmitting(true);
+    try {
+      await api.acceptInvite(token, password);
+      setSuccess(true);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Gagal mengaktifkan akun.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -98,7 +76,9 @@ export const InvitePage: React.FC = () => {
           <p className={styles.subtitle}>Selamat datang di Greenhouse Anggrek Astuti</p>
         </div>
 
-        {errorMsg ? (
+        {loadingInvite ? (
+          <div className={styles.inviteInfo}>Memeriksa tautan undangan...</div>
+        ) : errorMsg ? (
           <div className={styles.errorBox}>
             <p>{errorMsg}</p>
             <button className={styles.linkBtn} onClick={() => navigate('/')}>
@@ -151,8 +131,8 @@ export const InvitePage: React.FC = () => {
               />
             </div>
 
-            <button type="submit" className={styles.submitBtn}>
-              Aktifkan Akun & Selesai
+            <button type="submit" className={styles.submitBtn} disabled={submitting}>
+              {submitting ? 'Mengaktifkan...' : 'Aktifkan Akun & Selesai'}
             </button>
           </form>
         )}

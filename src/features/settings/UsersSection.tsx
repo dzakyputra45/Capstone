@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api, type User } from '../../lib/api';
 import type { Role } from '../../lib/schemas';
-import { useSession } from '../auth/useSession';
 import styles from './UsersSection.module.css';
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -17,8 +16,8 @@ const roleBadgeClass: Record<Role, string> = {
 };
 
 export const UsersSection: React.FC = () => {
-  const { user: currentUser } = useSession();
-  const [users, setUsers] = useState<User[]>(() => api.getUsers());
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
 
   // Invite Form
   const [showInviteForm, setShowInviteForm] = useState(false);
@@ -28,11 +27,29 @@ export const UsersSection: React.FC = () => {
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const handleCreateInvite = (e: React.FormEvent) => {
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getUsers()
+      .then((list) => {
+        if (!cancelled) setUsers(list);
+      })
+      .catch((err: any) => {
+        if (!cancelled) setActionError(err.message || 'Gagal memuat daftar pengguna');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleCreateInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionError(null);
     try {
-      const url = api.inviteUser(inviteName, inviteEmail, inviteRole, currentUser?.email || 'owner');
+      const url = await api.inviteUser(inviteName, inviteEmail, inviteRole);
       setInviteUrl(url);
       setInviteName('');
       setInviteEmail('');
@@ -41,21 +58,21 @@ export const UsersSection: React.FC = () => {
     }
   };
 
-  const handleToggleActive = (targetUser: User) => {
+  const handleToggleActive = async (targetUser: User) => {
     setActionError(null);
     try {
-      const updated = api.toggleUserActive(targetUser.id, currentUser?.email || 'owner');
-      setUsers([...updated]);
+      const updated = await api.toggleUserActive(targetUser.id);
+      setUsers(updated);
     } catch (err: any) {
       setActionError(err.message);
     }
   };
 
-  const handleChangeRole = (userId: string, newRole: Role) => {
+  const handleChangeRole = async (userId: string, newRole: Role) => {
     setActionError(null);
     try {
-      const updated = api.changeUserRole(userId, newRole, currentUser?.email || 'owner');
-      setUsers([...updated]);
+      const updated = await api.changeUserRole(userId, newRole);
+      setUsers(updated);
     } catch (err: any) {
       setActionError(err.message);
     }
@@ -150,7 +167,9 @@ export const UsersSection: React.FC = () => {
       )}
 
       {/* ── Users List ── */}
-      <div className={styles.listLabel}>Daftar Pengguna ({users.length} akun)</div>
+      <div className={styles.listLabel}>
+        {loading ? 'Memuat daftar pengguna...' : `Daftar Pengguna (${users.length} akun)`}
+      </div>
 
       <div className={styles.userList}>
         {users.map((u) => (

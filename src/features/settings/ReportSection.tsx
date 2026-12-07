@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { authFetch } from '../../lib/api';
 import styles from './ReportSection.module.css';
 
 interface MonthlyReportItem {
@@ -61,6 +62,9 @@ interface ReportSectionProps {
 type ViewMode = 'monthly' | 'daily';
 type RiskFilter = 'all' | 'Aman' | 'Waspada' | 'Bahaya';
 
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = [CURRENT_YEAR, CURRENT_YEAR - 1];
+
 const MONTH_OPTIONS = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
@@ -84,11 +88,11 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
     const load = async () => {
       try {
         if (viewMode === 'monthly') {
-          const res = await fetch(`/api/reports/monthly?year=${year}`, { signal: controller.signal });
+          const res = await authFetch(`/api/reports/monthly?year=${year}`, { signal: controller.signal });
           const data = res.ok ? await res.json() : null;
           if (isMounted && data) setReport(data);
         } else {
-          const res = await fetch(`/api/reports/daily?year=${year}&month=${dailyMonth}`, { signal: controller.signal });
+          const res = await authFetch(`/api/reports/daily?year=${year}&month=${dailyMonth}`, { signal: controller.signal });
           const data = res.ok ? await res.json() : null;
           if (isMounted && data) setDailyReport(data);
         }
@@ -134,12 +138,29 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
     setDailyMonth(newMonth);
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     const url =
       viewMode === 'daily'
         ? `/api/reports/export?mode=daily&year=${year}&month=${dailyMonth}`
         : `/api/reports/export?mode=monthly&year=${year}&month=${selectedMonth}`;
-    window.open(url, '_blank');
+    try {
+      const res = await authFetch(url);
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download =
+        viewMode === 'daily'
+          ? `Rekap_Harian_Suhu_${MONTH_OPTIONS[dailyMonth - 1]}_${year}.csv`
+          : `Rekap_Suhu_Anggrek_${year}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      // Ignore network errors
+    }
   };
 
   const filteredMonths = report?.months
@@ -239,8 +260,11 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
             onChange={(e) => handleYearChange(parseInt(e.target.value, 10))}
             aria-label="Pilih Tahun"
           >
-            <option value={2026}>Tahun 2026</option>
-            <option value={2025}>Tahun 2025</option>
+            {YEAR_OPTIONS.map((y) => (
+              <option key={y} value={y}>
+                Tahun {y}
+              </option>
+            ))}
           </select>
 
           {viewMode === 'monthly' ? (

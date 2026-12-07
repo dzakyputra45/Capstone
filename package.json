@@ -9,6 +9,7 @@
     "start": "node server/index.js",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "node test-rules.ts",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useState, useEffect, useRef } from 'react';
 import { useDashboardStore } from '../state/reducer';
 import { Toast, type ToastData } from './Toast';
 
@@ -7,14 +7,6 @@ interface NotifContextType {
 }
 
 const NotifContext = createContext<NotifContextType | null>(null);
-
-export const useNotifications = () => {
-  const ctx = useContext(NotifContext);
-  if (!ctx) {
-    throw new Error('useNotifications must be used within NotifProvider');
-  }
-  return ctx;
-};
 
 export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastData[]>([]);
@@ -25,6 +17,7 @@ export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const temperature = useDashboardStore((s) => s.temperature);
   const upperThreshold = useDashboardStore((s) => s.upperThreshold);
   const mode = useDashboardStore((s) => s.mode);
+  const notifPreferences = useDashboardStore((s) => s.notifPreferences);
 
   const prevRef = useRef({
     fanOn,
@@ -48,7 +41,7 @@ export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Rule 1: Blower 0 -> 1
   useEffect(() => {
-    if (!prevRef.current.fanOn && fanOn) {
+    if (!prevRef.current.fanOn && fanOn && notifPreferences.fanOn) {
       let desc = 'Blower dinyalakan';
       if (mode === 'auto') {
         desc = `Blower otomatis menyala (Suhu ${temperature ? temperature.toFixed(1) : ''}°C)`;
@@ -60,21 +53,21 @@ export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       showToast('Blower Menyala', desc);
     }
     prevRef.current.fanOn = fanOn;
-  }, [fanOn, mode, temperature]);
+  }, [fanOn, mode, temperature, notifPreferences.fanOn]);
 
   // Rule 2: ESP Online -> Offline
   useEffect(() => {
-    if (prevRef.current.espOnline && !espOnline) {
+    if (prevRef.current.espOnline && !espOnline && notifPreferences.espOffline) {
       showToast('Alat Terputus', 'Alat utama (ESP32) terputus.');
-    } else if (!prevRef.current.espOnline && espOnline) {
+    } else if (!prevRef.current.espOnline && espOnline && notifPreferences.espOffline) {
       showToast('Alat Kembali Online', 'Alat utama (ESP32) kembali terhubung.');
     }
     prevRef.current.espOnline = espOnline;
-  }, [espOnline]);
+  }, [espOnline, notifPreferences.espOffline]);
 
   // Rule 3: Sensor Aktif -> Mati
   useEffect(() => {
-    if (espOnline) {
+    if (espOnline && notifPreferences.sensorOff) {
       if (prevRef.current.sensorOk && !sensorOk) {
         showToast('Sensor Mati', 'Sensor tidak aktif, suhu tidak terbaca.');
       } else if (!prevRef.current.sensorOk && sensorOk) {
@@ -82,7 +75,7 @@ export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     }
     prevRef.current.sensorOk = sensorOk;
-  }, [sensorOk, espOnline]);
+  }, [sensorOk, espOnline, notifPreferences.sensorOff]);
 
   // Rule 4: Suhu melewati ambang atas dengan histeresis (reset saat t < atas - 1)
   useEffect(() => {
@@ -90,12 +83,16 @@ export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     if (!prevRef.current.tempAlertTriggered && temperature >= upperThreshold) {
       prevRef.current.tempAlertTriggered = true;
-      showToast('Peringatan Suhu Panas', `Suhu ${temperature.toFixed(1)}°C melewati ambang ${upperThreshold}°C.`);
+      if (notifPreferences.tempHigh) {
+        showToast('Peringatan Suhu Panas', `Suhu ${temperature.toFixed(1)}°C melewati ambang ${upperThreshold}°C.`);
+      }
     } else if (prevRef.current.tempAlertTriggered && temperature < upperThreshold - 1) {
       prevRef.current.tempAlertTriggered = false;
-      showToast('Suhu Kembali Normal', `Suhu turun ke ${temperature.toFixed(1)}°C (di bawah batas peringatan).`);
+      if (notifPreferences.tempHigh) {
+        showToast('Suhu Kembali Normal', `Suhu turun ke ${temperature.toFixed(1)}°C (di bawah batas peringatan).`);
+      }
     }
-  }, [temperature, upperThreshold, sensorOk, espOnline]);
+  }, [temperature, upperThreshold, sensorOk, espOnline, notifPreferences.tempHigh]);
 
   return (
     <NotifContext.Provider value={{ showToast }}>

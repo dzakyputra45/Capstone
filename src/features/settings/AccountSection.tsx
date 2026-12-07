@@ -8,8 +8,10 @@ export const AccountSection: React.FC = () => {
   const [newPass, setNewPass] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
   const [msg, setMsg] = useState<{ text: string; isError: boolean } | null>(null);
+  const [sessionMsg, setSessionMsg] = useState<{ text: string; isError: boolean } | null>(null);
+  const [savingPass, setSavingPass] = useState(false);
 
-  const handlePasswordChange = (e: React.FormEvent) => {
+  const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPass.length < MIN_PASSWORD_LEN || newPass.length > MAX_PASSWORD_LEN) {
       setMsg({ text: `Sandi baru harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`, isError: true });
@@ -21,23 +23,35 @@ export const AccountSection: React.FC = () => {
     }
 
     if (!user) return;
-
+    setSavingPass(true);
+    setMsg(null);
     try {
-      api.changePassword(user.email, currentPass, newPass);
+      await api.changePassword(currentPass, newPass);
       setMsg({ text: 'Sandi berhasil diubah.', isError: false });
       setCurrentPass('');
       setNewPass('');
       setConfirmPass('');
     } catch (err: any) {
       setMsg({ text: err.message || 'Gagal mengubah sandi', isError: true });
+    } finally {
+      setSavingPass(false);
     }
   };
 
-  const handleRevokeOtherSessions = () => {
-    if (user) {
-      api.addAudit(user.email, 'REVOKE_SESSIONS', 'Sesi perangkat lain berhasil dicabut');
+  const handleRevokeOtherSessions = async () => {
+    setSessionMsg(null);
+    try {
+      const res = await api.revokeOtherSessions();
+      setSessionMsg({
+        text: `Berhasil mencabut ${res.revokedCount} sesi aktif di perangkat lain.`,
+        isError: false,
+      });
+    } catch (err: any) {
+      setSessionMsg({
+        text: err.message || 'Gagal mencabut sesi perangkat lain.',
+        isError: true,
+      });
     }
-    alert('Semua sesi di perangkat lain telah dicabut.');
   };
 
   return (
@@ -143,6 +157,7 @@ export const AccountSection: React.FC = () => {
 
         <button
           type="submit"
+          disabled={savingPass}
           style={{
             alignSelf: 'flex-start',
             padding: '10px 22px',
@@ -153,13 +168,28 @@ export const AccountSection: React.FC = () => {
             fontSize: 13.5,
           }}
         >
-          Simpan Sandi Baru
+          {savingPass ? 'Menyimpan...' : 'Simpan Sandi Baru'}
         </button>
       </form>
 
       {/* Passkey & Sesi */}
       <div style={{ borderTop: '1px solid var(--line)', paddingTop: 18 }}>
         <h3 style={{ fontSize: 16, marginBottom: 12, color: 'var(--ink)' }}>Keamanan & Sesi</h3>
+        {sessionMsg && (
+          <div
+            style={{
+              padding: '10px 14px',
+              borderRadius: 10,
+              fontSize: 13,
+              fontWeight: 600,
+              marginBottom: 12,
+              color: sessionMsg.isError ? 'var(--bad)' : 'var(--ok)',
+              background: sessionMsg.isError ? 'rgba(161, 38, 38, 0.08)' : 'rgba(31, 107, 69, 0.08)',
+            }}
+          >
+            {sessionMsg.text}
+          </div>
+        )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div
             style={{
@@ -171,13 +201,16 @@ export const AccountSection: React.FC = () => {
               padding: '12px 16px',
               background: 'var(--soft)',
               borderRadius: 12,
+              opacity: 0.7,
             }}
           >
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 600 }}>Kunci Sandi (Passkey)</div>
-              <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>Masuk biometrik tanpa perlu mengetik sandi</div>
+              <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>WebAuthn biometrik belum diaktifkan pada server lokal</div>
             </div>
             <button
+              type="button"
+              disabled
               style={{
                 padding: '6px 14px',
                 borderRadius: 'var(--radius-pill)',
@@ -185,11 +218,11 @@ export const AccountSection: React.FC = () => {
                 background: 'var(--card)',
                 fontSize: 12,
                 fontWeight: 600,
-                color: 'var(--gt)',
+                color: 'var(--mute)',
+                cursor: 'not-allowed',
               }}
-              onClick={() => alert('Fitur pendaftaran passkey perangkat siap dikonfigurasi.')}
             >
-              Daftarkan Perangkat
+              Belum Tersedia
             </button>
           </div>
 

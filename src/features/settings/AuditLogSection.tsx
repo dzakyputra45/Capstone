@@ -1,9 +1,29 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api, type AuditEntry } from '../../lib/api';
 
 export const AuditLogSection: React.FC = () => {
-  const [logs] = useState<AuditEntry[]>(() => api.getAuditLog());
+  const [logs, setLogs] = useState<AuditEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [filterAction, setFilterAction] = useState<string>('ALL');
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getAuditLog()
+      .then((list) => {
+        if (!cancelled) setLogs(list);
+      })
+      .catch((err: any) => {
+        if (!cancelled) setError(err.message || 'Gagal memuat log audit');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const filtered = filterAction === 'ALL'
     ? logs
@@ -40,8 +60,16 @@ export const AuditLogSection: React.FC = () => {
         </select>
       </div>
 
+      {error && (
+        <div style={{ color: 'var(--bad)', fontSize: 13, fontWeight: 600 }}>{error}</div>
+      )}
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div style={{ textAlign: 'center', color: 'var(--mute)', padding: '24px 0', fontSize: 13 }}>
+            Memuat log audit...
+          </div>
+        ) : filtered.length === 0 ? (
           <div style={{ textAlign: 'center', color: 'var(--mute)', padding: '24px 0', fontSize: 13 }}>
             Tidak ada riwayat log yang cocok.
           </div>
@@ -81,7 +109,7 @@ export const AuditLogSection: React.FC = () => {
               </div>
 
               <div style={{ textAlign: 'right', flexShrink: 0, color: 'var(--mute)', fontSize: 11 }}>
-                <div>{new Date(log.timestamp).toLocaleTimeString('id-ID')}</div>
+                <div>{new Date(log.timestamp).toLocaleString('id-ID')}</div>
                 <div>{log.ip}</div>
               </div>
             </div>

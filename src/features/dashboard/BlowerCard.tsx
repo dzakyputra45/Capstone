@@ -2,18 +2,19 @@ import React from 'react';
 import { useDashboardStore } from './state/reducer';
 import { useSession } from '../auth/useSession';
 import type { BlowerMode } from '../../lib/schemas';
-import { api } from '../../lib/api';
 import styles from './BlowerCard.module.css';
 
 export const BlowerCard: React.FC = () => {
   const { user } = useSession();
   const canControl = user?.role === 'owner' || user?.role === 'operator';
+  const canEditThresholds = user?.role === 'owner';
   const mode = useDashboardStore((s) => s.mode);
   const setMode = useDashboardStore((s) => s.setMode);
   const modeNotice = useDashboardStore((s) => s.modeNotice);
 
   const fanOn = useDashboardStore((s) => s.fanOn);
   const espOnline = useDashboardStore((s) => s.espOnline);
+  const blowerStats = useDashboardStore((s) => s.blowerStats);
   const toggleFanManual = useDashboardStore((s) => s.toggleFanManual);
 
   // Auto mode settings
@@ -74,9 +75,14 @@ export const BlowerCard: React.FC = () => {
     ? Math.min(100, Math.max(0, ((timerTotalSeconds - timerRemainingSeconds) / timerTotalSeconds) * 100))
     : 0;
 
-  // Current session email for audit
-  const session = api.getCurrentSession();
-  const userEmail = session?.user.email || 'operator@anggrekastuti.id';
+  const formatActiveDuration = (sec: number) => {
+    const mins = Math.floor(sec / 60);
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h > 0) return `${h}j ${m}m`;
+    if (m > 0) return `${m}m`;
+    return `${sec}d`;
+  };
 
   // Status text
   let statusText = 'Mati';
@@ -164,21 +170,24 @@ export const BlowerCard: React.FC = () => {
       <div className={styles.blowerStatsGrid}>
         <div className={styles.blowerStatBox}>
           <span className={styles.blowerStatLabel}>Aktif Hari Ini</span>
-          <span className={styles.blowerStatVal}>{espOnline ? (fanOn ? '3j 45m (ON)' : '3j 20m') : '--'}</span>
+          <span className={styles.blowerStatVal}>
+            {formatActiveDuration(blowerStats.activeSecondsToday)}
+            {espOnline && fanOn ? ' (ON)' : ''}
+          </span>
         </div>
         <div className={styles.blowerStatBox}>
           <span className={styles.blowerStatLabel}>Siklus Kerja</span>
-          <span className={styles.blowerStatVal}>{espOnline ? '14 kali' : '--'}</span>
+          <span className={styles.blowerStatVal}>{blowerStats.cyclesToday} kali</span>
         </div>
         <div className={styles.blowerStatBox}>
           <span className={styles.blowerStatLabel}>Konsumsi Daya</span>
-          <span className={styles.blowerStatVal}>{espOnline ? '± 2.8 kWh' : '--'}</span>
+          <span className={styles.blowerStatVal}>± {blowerStats.estimatedKwhToday.toFixed(2)} kWh</span>
         </div>
       </div>
 
       {/* Mode Auto Panel */}
       {mode === 'auto' && (
-        <fieldset disabled={!canControl} style={{ border: 'none', padding: 0, margin: 0, opacity: canControl ? 1 : 0.65 }}>
+        <fieldset disabled={!canEditThresholds} style={{ border: 'none', padding: 0, margin: 0, opacity: canEditThresholds ? 1 : 0.72 }}>
         <div className={`${styles.panel} animPanelFadeUp`}>
           <div className={styles.steppersGrid}>
             <div className={styles.stepperBox}>
@@ -260,8 +269,8 @@ export const BlowerCard: React.FC = () => {
               )}
               <button
                 className={styles.saveBtn}
-                disabled={!isSettingsDirty}
-                onClick={() => saveSettings(userEmail)}
+                disabled={!isSettingsDirty || !canEditThresholds}
+                onClick={() => saveSettings()}
               >
                 Simpan pengaturan
               </button>

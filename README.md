@@ -1,32 +1,53 @@
-# React + TypeScript + Vite
+# Anggrek Astuti — Greenhouse IoT Monitor & Control
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Aplikasi web PWA untuk memantau suhu & kelembapan greenhouse anggrek secara real-time melalui **ESP32** dan mengendalikan sistem **4 unit blower** (Mode Otomatis, Manual, dan Timer), dilengkapi grafik tren 24 jam, kalkulasi VPD agronomi anggrek, laporan rekapitulasi harian/bulanan (ekspor CSV), manajemen pengguna berbasis peran (RBAC), log audit, serta notifikasi **Bot Telegram**.
 
-Currently, two official plugins are available:
+## Arsitektur Singkat
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Frontend (`src/`)**: React 19 + TypeScript + Vite + Zustand + Vite PWA.
+- **Backend (`server/`)**: Express 5 + WebSocket (`ws`) dengan persistensi file JSON (`server/data/db.json`), autentikasi token sesi (`scrypt`), kontrol akses RBAC (`owner`, `operator`, `pengamat`), serta integrasi Telegram Bot API.
+- **Mikrokontroler (`esp32/`)**: Kode ESP32 untuk pembacaan sensor DHT11.
 
-## React Compiler
+## Cara Menjalankan (Development)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. Install dependensi frontend & backend:
+   ```bash
+   npm install
+   cd server && npm install && cd ..
+   ```
+2. (Opsional) Salin `server/telegram-config.example.json` menjadi `server/telegram-config.json` jika ingin mengatur Bot Telegram langsung lewat file, atau atur melalui menu **Notifikasi Pribadi** sebagai Owner.
+3. Jalankan backend dan frontend di dua terminal terpisah:
+   ```bash
+   # Terminal 1 (Backend API & WebSocket port 3001)
+   npm run server
 
-## Expanding the Oxlint configuration
+   # Terminal 2 (Frontend Vite port 5173)
+   npm run dev
+   ```
+4. Buka `http://localhost:5173` di browser.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+## Mode Produksi (Satu Server)
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm run build
+npm start
 ```
+Server backend (`server/index.js`) akan otomatis melayani hasil build statis dari `dist/` bersama API dan WebSocket pada port `3001` (atau `PORT` env).
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Akun Default (Seed Awal)
+
+| Peran | Email | Sandi Default |
+| :--- | :--- | :--- |
+| **Owner** | `owner@anggrekastuti.id` | `AnggrekAstuti123!` |
+| **Operator** | `budi@anggrekastuti.id` | `AnggrekAstuti123!` |
+| **Pengamat** | `siti@anggrekastuti.id` | `AnggrekAstuti123!` |
+
+*(Segera ubah sandi setelah login pertama atau set environment variable `DEFAULT_DEMO_PASSWORD` sebelum inisialisasi awal).*
+
+## Skrip Pengujian & Build
+
+```bash
+npm run lint   # Oxlint check
+npm test       # Uji validasi skema Zod & RBAC (test-rules.ts)
+npm run build  # Type-check (tsc -b) + Vite production build
+```

@@ -1,5 +1,5 @@
-import { thresholdSchema, timerSchema, telemetryReadingSchema, emailSchema } from './src/lib/schemas';
-import { getRolePermissions, getRestrictedReason } from './src/lib/permissions';
+import { thresholdSchema, timerSchema, telemetryReadingSchema, emailSchema } from './src/lib/schemas.ts';
+import { getRolePermissions, getRestrictedReason } from './src/lib/permissions.ts';
 
 console.log('=== TEST VERIFIKASI PERATURAN & KEAMANAN ANGGREK ASTUTI ===\n');
 
@@ -25,11 +25,15 @@ try {
 }
 
 try {
-  thresholdSchema.parse({ upper: 25, lower: 25 });
-  assert('Ambang atas <= ambang bawah harus ditolak', false);
+  thresholdSchema.parse({ upper: 27, lower: 25 });
+  assert('Ambang selisih < 3°C harus ditolak', false);
 } catch {
-  assert('Ambang atas harus lebih tinggi dari ambang bawah (min 1°C) berhasil ditegakkan', true);
+  assert('Ambang atas harus lebih tinggi dari ambang bawah (min 3°C) berhasil ditegakkan', true);
 }
+
+emailSchema.parse('Owner@AnggrekAstuti.id');
+assert('Validasi format email berhasil', true);
+assert('Pesan pembatasan role tersedia', Boolean(getRestrictedReason('canManageUsers', 'operator')));
 
 // 2. Zod Validasi Timer
 try {

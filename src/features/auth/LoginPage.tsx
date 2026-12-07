@@ -8,8 +8,8 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login, isLoggedIn } = useSession();
 
-  const [email, setEmail] = useState('owner@anggrekastuti.id');
-  const [password, setPassword] = useState('AnggrekAstuti123!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [keepLoggedIn, setKeepLoggedIn] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -43,8 +43,7 @@ export const LoginPage: React.FC = () => {
   };
 
   const handlePasskey = () => {
-    // Passkey stub
-    setErrorMsg('Masuk dengan Passkey memerlukan pendaftaran di Pengaturan perangkat.');
+    setErrorMsg('Login Passkey (WebAuthn) belum diaktifkan. Silakan masuk menggunakan email dan sandi.');
   };
 
   return (

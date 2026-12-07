@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Backend runtime data & secrets
+server/telegram-config.json
+server/data/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

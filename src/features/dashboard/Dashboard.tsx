@@ -234,7 +234,7 @@ export const Dashboard: React.FC = () => {
           </button>
 
           <button
-            className={`${styles.navBtn} ${['account', 'notifications', 'users', 'devices', 'audit'].includes(activeTab) ? styles.navActive : ''}`}
+            className={`${styles.navBtn} ${['account', 'notifications', 'users', 'devices', 'audit', 'testing'].includes(activeTab) ? styles.navActive : ''}`}
             onClick={() => handleSelectTab('account')}
           >
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">

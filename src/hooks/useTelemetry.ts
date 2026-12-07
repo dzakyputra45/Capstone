@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useDashboardStore } from '../features/dashboard/state/reducer';
+import { getAuthToken } from '../lib/api';
 
 export function useTelemetry() {
   const tickSeconds = useDashboardStore((s) => s.tickSeconds);
@@ -26,7 +27,8 @@ export function useTelemetry() {
       if (!isMounted || wsRef.current) return;
 
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws`;
+      const token = getAuthToken();
+      const wsUrl = `${protocol}//${window.location.host}/ws${token ? `?token=${encodeURIComponent(token)}` : ''}`;
 
       try {
         const ws = new WebSocket(wsUrl);

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useDashboardStore } from '../dashboard/state/reducer';
+import { useSession } from '../auth/useSession';
+import { authFetch } from '../../lib/api';
 import styles from './NotificationSection.module.css';
 
 interface TelegramRecipient {
@@ -8,6 +10,9 @@ interface TelegramRecipient {
 }
 
 export const NotificationSection: React.FC = () => {
+  const { user } = useSession();
+  const isOwner = user?.role === 'owner';
+
   const notifPreferences = useDashboardStore((s) => s.notifPreferences);
   const updatePreference = useDashboardStore((s) => s.updateNotifPreference);
 
@@ -24,7 +29,8 @@ export const NotificationSection: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState<{ text: string; isError: boolean } | null>(null);
 
   useEffect(() => {
-    fetch('/api/telegram')
+    if (!isOwner) return;
+    authFetch('/api/telegram')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;
@@ -37,15 +43,17 @@ export const NotificationSection: React.FC = () => {
           setRecipients([{ chatId: data.chatId, label: '' }]);
         }
         setEnabled(Boolean(data.enabled));
+        updatePreference('telegram', Boolean(data.enabled));
       })
       .catch(() => {
         /* Server belum aktif */
       });
-  }, []);
+  }, [isOwner, updatePreference]);
 
   const syncPrefsToServer = async (nextPrefs: typeof notifPreferences) => {
+    if (!isOwner) return;
     try {
-      await fetch('/api/telegram', {
+      await authFetch('/api/telegram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ preferences: nextPrefs }),
@@ -61,7 +69,7 @@ export const NotificationSection: React.FC = () => {
   };
 
   const saveTelegramConfig = async (nextRecipients: TelegramRecipient[], nextEnabled = enabled) => {
-    const res = await fetch('/api/telegram', {
+    const res = await authFetch('/api/telegram', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -80,6 +88,7 @@ export const NotificationSection: React.FC = () => {
     if (Array.isArray(data.recipients)) {
       setRecipients(data.recipients);
     }
+    updatePreference('telegram', Boolean(data.enabled));
     setBotToken('');
     return data;
   };
@@ -157,7 +166,7 @@ export const NotificationSection: React.FC = () => {
     setStatusMsg(null);
     setTesting(true);
     try {
-      const res = await fetch('/api/telegram/test', { method: 'POST' });
+      const res = await authFetch('/api/telegram/test', { method: 'POST' });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Gagal mengirim pesan tes');
@@ -180,7 +189,11 @@ export const NotificationSection: React.FC = () => {
     <div className={styles.container}>
       <div className={styles.sectionHeader}>
         <h3>Preferensi Notifikasi Pribadi</h3>
-        <p>Pilih peringatan yang ingin Anda terima di aplikasi dan Telegram.</p>
+        <p>
+          {isOwner
+            ? 'Pilih peringatan yang ingin Anda terima di aplikasi dan Telegram.'
+            : 'Pilih peringatan yang ingin Anda terima di aplikasi.'}
+        </p>
       </div>
 
       <div className={styles.prefList}>
@@ -205,7 +218,8 @@ export const NotificationSection: React.FC = () => {
         ))}
       </div>
 
-      {/* Integrasi Telegram */}
+      {/* Integrasi Telegram (Khusus Owner) */}
+      {isOwner && (
       <form onSubmit={handleSaveTelegram} className={styles.telegramForm}>
         <div className={styles.sectionHeader}>
           <h3>
@@ -326,6 +340,7 @@ export const NotificationSection: React.FC = () => {
           </button>
         </div>
       </form>
+      )}
     </div>
   );
 };

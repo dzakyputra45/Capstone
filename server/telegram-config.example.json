@@ -1,0 +1,19 @@
+{
+  "botToken": "",
+  "botUsername": "",
+  "botName": "",
+  "recipients": [
+    {
+      "chatId": "",
+      "label": "Owner"
+    }
+  ],
+  "enabled": false,
+  "preferences": {
+    "fanOn": true,
+    "sensorOff": true,
+    "tempHigh": true,
+    "espOffline": true,
+    "telegram": false
+  }
+}

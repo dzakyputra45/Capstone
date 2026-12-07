@@ -20,18 +20,24 @@ export const ChartCard: React.FC<ChartCardProps> = ({ onOpenReports }) => {
   // --- Time range filter ---
   const [timeRange, setTimeRange] = useState<TimeRange>('24h');
 
-  // Slice data based on selected range
-  // Backend provides up to 48 points (24h at 30min intervals)
+  // Slice data based on selected range (by timestamp if available, with downsampling to <= 48 points)
   const slicedHistory = (() => {
-    switch (timeRange) {
-      case '6h':
-        return chartHistory.slice(-12);
-      case '12h':
-        return chartHistory.slice(-24);
-      case '24h':
-      default:
-        return chartHistory;
+    const hours = timeRange === '6h' ? 6 : timeRange === '12h' ? 12 : 24;
+    const hasTimestamps = chartHistory.some((pt) => typeof pt.ts === 'number');
+    let filtered = chartHistory;
+    if (hasTimestamps) {
+      const lastTs = chartHistory[chartHistory.length - 1]?.ts;
+      if (typeof lastTs === 'number') {
+        const cutoff = lastTs - hours * 3600 * 1000;
+        filtered = chartHistory.filter((pt) => !pt.ts || pt.ts >= cutoff);
+      }
+    } else {
+      filtered = timeRange === '6h' ? chartHistory.slice(-12) : timeRange === '12h' ? chartHistory.slice(-24) : chartHistory;
     }
+
+    if (filtered.length <= 48) return filtered;
+    const step = (filtered.length - 1) / 47;
+    return Array.from({ length: 48 }, (_, i) => filtered[Math.round(i * step)]);
   })();
 
   // --- Hover tooltip state ---
@@ -166,7 +172,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({ onOpenReports }) => {
               if (onOpenReports) {
                 onOpenReports();
               } else {
-                navigate('/pengaturan');
+                navigate('/dashboard?tab=reports');
               }
             }}
           >

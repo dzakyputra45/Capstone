@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { useDashboardStore } from '../state/reducer';
+import { useSession } from '../../auth/useSession';
+import { authFetch } from '../../../lib/api';
 import styles from './NotifDrawer.module.css';
 
 export const NotifDrawer: React.FC = () => {
+  const { user } = useSession();
+  const isOwner = user?.role === 'owner';
   const isOpen = useDashboardStore((s) => s.notifDrawerOpen);
   const setOpen = useDashboardStore((s) => s.setNotifDrawerOpen);
   const notifications = useDashboardStore((s) => s.notifications);
@@ -148,18 +152,28 @@ export const NotifDrawer: React.FC = () => {
                   />
                 </div>
 
-                <div className={styles.prefRow}>
-                  <div>
-                    <div className={styles.prefTitle}>Koneksi Telegram</div>
-                    <div className={styles.prefSub}>Kirim tembusan notifikasi ke bot Telegram</div>
+                {isOwner && (
+                  <div className={styles.prefRow}>
+                    <div>
+                      <div className={styles.prefTitle}>Koneksi Telegram</div>
+                      <div className={styles.prefSub}>Kirim tembusan notifikasi ke bot Telegram</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={notifPreferences.telegram}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        updatePreference('telegram', checked);
+                        authFetch('/api/telegram', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ enabled: checked }),
+                        }).catch(() => {});
+                      }}
+                      className={styles.switchBox}
+                    />
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={notifPreferences.telegram}
-                    onChange={(e) => updatePreference('telegram', e.target.checked)}
-                    className={styles.switchBox}
-                  />
-                </div>
+                )}
               </div>
 
               <button className={styles.testBtn} onClick={sendTestNotification}>

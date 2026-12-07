@@ -5,11 +5,20 @@ export function useSession() {
   const [session, setSession] = useState<Session | null>(() => api.getCurrentSession());
 
   useEffect(() => {
-    const handleStorage = () => {
+    const sync = () => {
       setSession(api.getCurrentSession());
     };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    window.addEventListener('storage', sync);
+    window.addEventListener('aa-session-change', sync);
+
+    api.refreshSession().then((fresh) => {
+      if (fresh) setSession(fresh);
+    });
+
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('aa-session-change', sync);
+    };
   }, []);
 
   const login = async (email: string, pass: string, keep: boolean) => {
