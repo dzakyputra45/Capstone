@@ -5,7 +5,15 @@
   "recipients": [
     {
       "chatId": "1886546692",
-      "label": "Jack"
+      "label": "Testing"
+    },
+    {
+      "chatId": "1872199102",
+      "label": "Fathur"
+    },
+    {
+      "chatId": "6629648996",
+      "label": "Gagat"
     }
   ],
   "enabled": true,
@@ -14,6 +22,6 @@
     "sensorOff": true,
     "tempHigh": true,
     "espOffline": true,
-    "telegram": false
+    "telegram": true
   }
 }
