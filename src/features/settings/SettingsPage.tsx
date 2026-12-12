@@ -7,10 +7,9 @@ import { UsersSection } from './UsersSection';
 import { DevicesSection } from './DevicesSection';
 import { AuditLogSection } from './AuditLogSection';
 import { ReportSection } from './ReportSection';
-import { TestingSection } from './TestingSection';
 import styles from './SettingsPage.module.css';
 
-type SectionKey = 'account' | 'notifications' | 'reports' | 'users' | 'devices' | 'audit' | 'testing';
+type SectionKey = 'account' | 'notifications' | 'reports' | 'users' | 'devices' | 'audit';
 
 export const SettingsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -74,12 +73,6 @@ export const SettingsPage: React.FC = () => {
               >
                 Log Aktivitas & Audit
               </button>
-              <button
-                className={`${styles.navItem} ${activeSection === 'testing' ? styles.navActive : ''}`}
-                onClick={() => setActiveSection('testing')}
-              >
-                Mode Testing
-              </button>
             </>
           )}
         </nav>
@@ -92,7 +85,6 @@ export const SettingsPage: React.FC = () => {
           {activeSection === 'users' && isOwner && <UsersSection />}
           {activeSection === 'devices' && isOwner && <DevicesSection />}
           {activeSection === 'audit' && isOwner && <AuditLogSection />}
-          {activeSection === 'testing' && isOwner && <TestingSection />}
         </main>
       </div>
     </div>

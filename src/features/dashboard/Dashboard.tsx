@@ -19,7 +19,6 @@ import { NotificationSection } from '../settings/NotificationSection';
 import { UsersSection } from '../settings/UsersSection';
 import { DevicesSection } from '../settings/DevicesSection';
 import { AuditLogSection } from '../settings/AuditLogSection';
-import { TestingSection } from '../settings/TestingSection';
 
 import styles from './Dashboard.module.css';
 
@@ -32,7 +31,6 @@ const PAGE_TITLES: Record<SidebarTab, string> = {
   users: 'Kelola Pengguna',
   devices: 'Kelola Perangkat IoT',
   audit: 'Log Aktivitas & Audit',
-  testing: 'Mode Testing & Diagnostik',
 };
 
 export const Dashboard: React.FC = () => {
@@ -193,15 +191,6 @@ export const Dashboard: React.FC = () => {
           </RequireRole>
         )}
 
-        {/* H. HALAMAN MODE TESTING (OWNER) */}
-        {activeTab === 'testing' && (
-          <RequireRole allowedRoles={['owner']}>
-            <div key="testing-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
-              <TestingSection />
-            </div>
-          </RequireRole>
-        )}
-
         {/* NotifDrawer component */}
         <NotifDrawer />
 
@@ -234,7 +223,7 @@ export const Dashboard: React.FC = () => {
           </button>
 
           <button
-            className={`${styles.navBtn} ${['account', 'notifications', 'users', 'devices', 'audit', 'testing'].includes(activeTab) ? styles.navActive : ''}`}
+            className={`${styles.navBtn} ${['account', 'notifications', 'users', 'devices', 'audit'].includes(activeTab) ? styles.navActive : ''}`}
             onClick={() => handleSelectTab('account')}
           >
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">

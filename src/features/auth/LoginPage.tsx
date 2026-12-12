@@ -42,10 +42,6 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handlePasskey = () => {
-    setErrorMsg('Login Passkey (WebAuthn) belum diaktifkan. Silakan masuk menggunakan email dan sandi.');
-  };
-
   return (
     <div className={styles.page}>
       <div className={styles.card}>
@@ -115,17 +111,6 @@ export const LoginPage: React.FC = () => {
 
           <button type="submit" className={styles.submitBtn} disabled={loading}>
             {loading ? 'Memverifikasi...' : 'Masuk'}
-          </button>
-
-          <div className={styles.divider}>
-            <span>atau</span>
-          </div>
-
-          <button type="button" className={styles.passkeyBtn} onClick={handlePasskey}>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 004 11m0 0a8 8 0 00.99 7.132" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Masuk dengan sidik jari / Face ID
           </button>
         </form>
 

@@ -172,7 +172,7 @@ export const AccountSection: React.FC = () => {
         </button>
       </form>
 
-      {/* Passkey & Sesi */}
+      {/* Keamanan & Sesi */}
       <div style={{ borderTop: '1px solid var(--line)', paddingTop: 18 }}>
         <h3 style={{ fontSize: 16, marginBottom: 12, color: 'var(--ink)' }}>Keamanan & Sesi</h3>
         {sessionMsg && (
@@ -191,41 +191,6 @@ export const AccountSection: React.FC = () => {
           </div>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 10,
-              padding: '12px 16px',
-              background: 'var(--soft)',
-              borderRadius: 12,
-              opacity: 0.7,
-            }}
-          >
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>Kunci Sandi (Passkey)</div>
-              <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>WebAuthn biometrik belum diaktifkan pada server lokal</div>
-            </div>
-            <button
-              type="button"
-              disabled
-              style={{
-                padding: '6px 14px',
-                borderRadius: 'var(--radius-pill)',
-                border: '1px solid var(--line)',
-                background: 'var(--card)',
-                fontSize: 12,
-                fontWeight: 600,
-                color: 'var(--mute)',
-                cursor: 'not-allowed',
-              }}
-            >
-              Belum Tersedia
-            </button>
-          </div>
-
           <div
             style={{
               display: 'flex',

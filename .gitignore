@@ -26,3 +26,6 @@ server/data/
 *.njsproj
 *.sln
 *.sw?
+
+# Rahasia ESP32 (WiFi & kunci perangkat)
+esp32/**/secrets.h

@@ -160,46 +160,6 @@
   cursor: not-allowed;
 }
 
-.divider {
-  display: flex;
-  align-items: center;
-  text-align: center;
-  color: var(--mute);
-  font-size: 12px;
-  margin: 4px 0;
-}
-
-.divider::before,
-.divider::after {
-  content: '';
-  flex: 1;
-  border-bottom: 1px solid var(--line);
-}
-
-.divider span {
-  padding: 0 10px;
-}
-
-.passkeyBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  background-color: var(--soft);
-  color: var(--ink);
-  font-size: 13.5px;
-  font-weight: 600;
-  transition: all 0.2s ease;
-}
-
-.passkeyBtn:hover {
-  background-color: var(--card);
-  border-color: var(--gt);
-}
-
 .footerNote {
   text-align: center;
   font-size: 11.5px;

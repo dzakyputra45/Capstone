@@ -101,14 +101,17 @@ Jika kamu membawa rangkaian alat ESP32:
    ipconfig
    ```
    *(Cari bagian IPv4 Address, contohnya `192.168.1.15`).*
-3. Buka file kode mikrokontroler di `esp32/greenhouse_esp32.ino`.
-4. Sesuaikan nama WiFi, Password WiFi, dan IP server:
+3. Di folder `esp32/greenhouse_esp32/`, salin `secrets.example.h` menjadi `secrets.h`.
+4. Isi `secrets.h` (file ini tidak ikut Git, jadi password WiFi aman):
    ```cpp
    const char* ssid = "NAMA_WIFI_KAMU";
    const char* password = "PASSWORD_WIFI_KAMU";
    const char* serverUrl = "http://192.168.1.15:3001/api/telemetry"; // Ganti dengan IP laptopmu
+   const char* deviceKey = "sec_esp32_xxxxxxxxxxxx"; // Salin dari Pengaturan > Perangkat IoT
    ```
-5. Upload ke ESP32. Dalam beberapa detik, status di web akan langsung berubah jadi **HIJAU (Online)** dan menampilkan suhu real-time!
+5. Buka `greenhouse_esp32.ino` di Arduino IDE, lalu Upload ke ESP32. Dalam beberapa detik, status di web akan langsung berubah jadi **HIJAU (Online)** dan menampilkan suhu real-time!
+
+> Kalau server atau WiFi terputus, setelah 3 kali gagal kirim ESP32 mengontrol blower sendiri memakai ambang suhu terakhir dari server (awal: nyala 30°C, mati 25°C).
 
 ---
 
