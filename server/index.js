@@ -684,22 +684,6 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     };
   }
 
-  if (action === 'reset_sensor') {
-    if (role !== 'owner') {
-      return { status: 403, error: 'Hanya Owner yang dapat mereset status sensor' };
-    }
-    state.temperature = null;
-    state.humidity = null;
-    state.sensorOk = false;
-    state.espOnline = false;
-    setFanState(false);
-    state.timerRunning = false;
-    syncDbFromState();
-    appendAudit(db, email, 'RESET_SENSOR', 'Status sensor dikosongkan (simulasi offline)', clientIp);
-    broadcastState();
-    return { status: 200, body: { ok: true, message: 'Sensor dikosongkan (offline)' } };
-  }
-
   return { status: 400, error: 'Action tidak dikenali' };
 }
 

@@ -262,7 +262,7 @@ export const api = {
 
   // Blower & Settings Commands
   async sendCommand(payload: {
-    action: 'set_mode' | 'toggle_fan' | 'save_settings' | 'start_timer' | 'stop_timer' | 'set_timer_config' | 'reset_sensor';
+    action: 'set_mode' | 'toggle_fan' | 'save_settings' | 'start_timer' | 'stop_timer' | 'set_timer_config';
     mode?: BlowerMode;
     upper?: number;
     lower?: number;

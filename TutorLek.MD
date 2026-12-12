@@ -78,21 +78,7 @@ Form login biasanya sudah terisi otomatis (auto-fill). Jika belum, gunakan akun 
 
 ---
 
-## 🎮 5. Mau Coba Fitur Tapi Belum Ada Alat ESP32 Fisik? (Mode Simulasi)
-
-Tenang lek! Kalau alat ESP32 fisiknya belum dipasang atau ditinggal di rumah, kamu tetap bisa pamerin semua fitur ke teman/dosen penguji:
-
-1. Masuk ke halaman **Dashboard**.
-2. Scroll ke bawah ke bagian **STATUS PERANGKAT IOT**.
-3. Klik tombol **"Mode Simulasi"** (tombol pill di pojok kanan kartu).
-4. Kamu bisa coba klik:
-   - **Simulasi Panas**: Suhu naik di atas 30°C → Blower otomatis berputar dan alarm berbunyi.
-   - **Simulasi Normal**: Suhu turun ke suhu aman (misal 26°C) → Blower otomatis mati.
-   - **Simulasi Offline**: Untuk menunjukkan sistem ketika sensor belum terbaca / terputus.
-
----
-
-## 🔌 6. Kalau Mau Dihubungkan ke Alat ESP32 Fisik yang Asli
+## 🔌 5. Kalau Mau Dihubungkan ke Alat ESP32 Fisik yang Asli
 
 Jika kamu membawa rangkaian alat ESP32:
 1. Pastikan laptop dan ESP32 terhubung ke **jaringan WiFi / Hotspot HP yang sama**.
@@ -115,7 +101,7 @@ Jika kamu membawa rangkaian alat ESP32:
 
 ---
 
-## 🛑 7. Cara Mematikan Aplikasi
+## 🛑 6. Cara Mematikan Aplikasi
 
 Jika sudah selesai digunakan:
 - Klik di masing-masing terminal (Terminal 1 dan Terminal 2), lalu tekan tombol:
@@ -123,7 +109,7 @@ Jika sudah selesai digunakan:
 
 ---
 
-## ❓ 8. Masalah yang Sering Muncul & Solusinya
+## ❓ 7. Masalah yang Sering Muncul & Solusinya
 
 - **Tulisan "Alat utama belum terhubung" di Header**:  
   Artinya backend belum menerima data dari ESP32 atau server backend belum kamu nyalakan dengan `npm run server`.

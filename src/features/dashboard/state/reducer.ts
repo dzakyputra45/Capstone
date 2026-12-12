@@ -115,11 +115,6 @@ export interface DashboardState {
   addNotification: (notif: Omit<NotificationItem, 'id' | 'timestamp' | 'read'>) => void;
   updateNotifPreference: (key: keyof DashboardState['notifPreferences'], value: boolean) => void;
 
-  // Simulation controls
-  toggleSensorSimulation: () => void;
-  toggleEspSimulation: () => void;
-  heatUpSimulation: () => void;
-
   // Real-time backend sync
   applyServerState: (data: any) => void;
 
@@ -456,78 +451,6 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       }
       return { notifPreferences: next };
     });
-  },
-
-  toggleSensorSimulation: () => {
-    const cur = get();
-    const nextOk = !cur.sensorOk;
-    set({ sensorOk: nextOk });
-    if (cur.espOnline) {
-      fetch('/api/telemetry', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(
-          nextOk
-            ? { t: cur.temperature ?? 27.5, h: cur.humidity ?? 68 }
-            : { sensorOk: false, t: null, h: null }
-        ),
-      }).catch(() => {});
-    }
-    if (!nextOk) {
-      cur.addNotification({
-        type: 'sensor',
-        title: 'Sensor Mati',
-        message: 'Sensor tidak aktif, suhu dan kelembapan tidak terbaca.',
-      });
-    }
-  },
-
-  toggleEspSimulation: () => {
-    const cur = get();
-    const nextEsp = !cur.espOnline;
-    const simT = cur.temperature ?? 27.5;
-    const simH = cur.humidity ?? 68;
-    set({
-      espOnline: nextEsp,
-      sensorOk: nextEsp,
-      temperature: nextEsp ? simT : null,
-      humidity: nextEsp ? simH : null,
-      fanOn: nextEsp ? cur.fanOn : false,
-      timerRunning: false,
-    });
-    if (nextEsp) {
-      fetch('/api/telemetry', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ t: simT, h: simH }),
-      }).catch(() => {});
-      cur.addNotification({
-        type: 'esp',
-        title: 'Alat Utama Aktif',
-        message: 'Alat utama terhubung kembali.',
-      });
-    } else {
-      api.sendCommand({ action: 'reset_sensor' }).catch(() => {});
-      cur.addNotification({
-        type: 'esp',
-        title: 'Alat Utama Terputus',
-        message: 'Alat utama (ESP32) terputus. Kontrol blower ditangguhkan.',
-      });
-    }
-  },
-
-  heatUpSimulation: () => {
-    const cur = get();
-    if (!cur.sensorOk || cur.temperature === null) return;
-    const nextT = Math.min(42, Math.round((cur.temperature + 3) * 10) / 10);
-    set({ temperature: nextT });
-    if (cur.espOnline) {
-      fetch('/api/telemetry', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ t: nextT, h: cur.humidity ?? 65 }),
-      }).catch(() => {});
-    }
   },
 
   tickSeconds: () => {

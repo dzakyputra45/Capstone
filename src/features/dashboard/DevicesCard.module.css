@@ -30,15 +30,6 @@
   text-transform: uppercase;
 }
 
-.simToggleBtn {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--gt);
-  border: 1px solid var(--line);
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-}
-
 .deviceList {
   display: flex;
   flex-direction: column;
@@ -116,54 +107,6 @@
   color: var(--mute);
 }
 
-.simPanel {
-  margin-top: 8px;
-  padding: 14px;
-  border-radius: 16px;
-  background-color: rgba(49, 130, 206, 0.06);
-  border: 1px dashed var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.simHeading {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--gt);
-}
-
-.simButtons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.simBtn {
-  padding: 6px 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  background-color: var(--card);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.simActive {
-  border-color: var(--ok);
-  color: var(--ok);
-}
-
-.simBtnHeat {
-  padding: 6px 14px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(135deg, #b4440c, #c75214);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
-  box-shadow: 0 2px 8px rgba(180, 68, 12, 0.25);
-}
-
 /* ── Mobile responsive ───────────────────────────── */
 @media (max-width: 600px) {
   .deviceRow {
@@ -175,14 +118,6 @@
   .chip {
     font-size: 12px;
     padding: 4px 10px;
-  }
-  .simButtons {
-    gap: 6px;
-  }
-  .simBtn,
-  .simBtnHeat {
-    font-size: 11px;
-    padding: 5px 10px;
   }
 }
 
