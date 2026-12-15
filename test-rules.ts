@@ -18,19 +18,10 @@ function assert(name: string, condition: boolean) {
 }
 
 // 1. Zod Validasi Ambang Atas & Bawah
-try {
-  thresholdSchema.parse({ upper: 99, lower: 25 });
-  assert('Ambang 99 harus ditolak', false);
-} catch {
-  assert('Ambang di luar rentang (99) berhasil ditolak', true);
-}
-
-try {
-  thresholdSchema.parse({ upper: 27, lower: 25 });
-  assert('Ambang selisih < 3°C harus ditolak', false);
-} catch {
-  assert('Ambang atas harus lebih tinggi dari ambang bawah (min 3°C) berhasil ditegakkan', true);
-}
+const acceptsThreshold = (upper: number, lower: number) => thresholdSchema.safeParse({ upper, lower }).success;
+assert('Ambang bebas: di luar 15-40, selisih kecil, dan desimal diterima', acceptsThreshold(50, 10) && acceptsThreshold(28.5, 28));
+assert('Ambang atas yang sama atau lebih rendah dari ambang bawah ditolak', !acceptsThreshold(25, 25) && !acceptsThreshold(20, 25));
+assert('Ambang di luar rentang ukur sensor ditolak', !acceptsThreshold(126, 25) && !acceptsThreshold(30, -41));
 
 emailSchema.parse('Owner@AnggrekAstuti.id');
 assert('Validasi format email berhasil', true);

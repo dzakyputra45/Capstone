@@ -21,13 +21,13 @@ export const manualFanSchema = z.object({
   mode: z.literal('manual'),
 });
 
+// Bebas selama bisa diukur sensor SHT30. Samakan dengan server/thresholds.js.
+const thresholdTemp = z.number().min(-40, 'Ambang minimal -40°C').max(125, 'Ambang maksimal 125°C');
+
 export const thresholdSchema = z
-  .object({
-    upper: z.number().int().min(18, 'Ambang atas minimal 18°C').max(40, 'Ambang atas maksimal 40°C'),
-    lower: z.number().int().min(15, 'Ambang bawah minimal 15°C').max(37, 'Ambang bawah maksimal 37°C'),
-  })
-  .refine((data) => data.upper - data.lower >= 3, {
-    message: 'Ambang atas harus lebih tinggi dari ambang bawah minimal 3°C',
+  .object({ upper: thresholdTemp, lower: thresholdTemp })
+  .refine((data) => data.upper > data.lower, {
+    message: 'Ambang atas harus lebih tinggi dari ambang bawah',
     path: ['upper'],
   });
 

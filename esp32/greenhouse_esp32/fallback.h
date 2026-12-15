@@ -17,8 +17,8 @@ struct BlowerControl {
   void serverOk(bool serverFan, float newUpper, float newLower) {
     failures = 0;
     fanOn = serverFan;
-    // Aturan sama dengan server: 15–40°C, selisih minimal 3°C (NaN ikut ditolak)
-    if (newLower >= 15 && newUpper <= 40 && newUpper - newLower >= 3) {
+    // Aturan sama dengan server/thresholds.js (NaN ikut ditolak)
+    if (newLower >= -40 && newUpper <= 125 && newUpper > newLower) {
       upper = newUpper;
       lower = newLower;
     }

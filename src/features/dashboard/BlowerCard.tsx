@@ -1,7 +1,8 @@
 import React from 'react';
 import { useDashboardStore } from './state/reducer';
 import { useSession } from '../auth/useSession';
-import type { BlowerMode } from '../../lib/schemas';
+import { thresholdSchema, type BlowerMode } from '../../lib/schemas';
+import { ThresholdInput } from './ThresholdInput';
 import styles from './BlowerCard.module.css';
 
 export const BlowerCard: React.FC = () => {
@@ -51,11 +52,15 @@ export const BlowerCard: React.FC = () => {
   // Current effective thresholds
   const currentUpper = draftUpper ?? upperThreshold;
   const currentLower = draftLower ?? lowerThreshold;
-  const diff = currentUpper - currentLower;
+  const diff = Math.round((currentUpper - currentLower) * 10) / 10;
+  const thresholdCheck = thresholdSchema.safeParse({ upper: currentUpper, lower: currentLower });
+  const thresholdError = thresholdCheck.success ? null : thresholdCheck.error.issues[0].message;
 
-  // Range bar scale 15 - 40 (25 units range)
-  const rangeLeftPct = ((currentLower - 15) / 25) * 100;
-  const rangeWidthPct = ((currentUpper - currentLower) / 25) * 100;
+  // Skala 15–40°C, melebar kalau ambangnya di luar itu
+  const scaleMin = Math.min(15, Math.floor(currentLower));
+  const scaleMax = Math.max(40, Math.ceil(currentUpper));
+  const rangeLeftPct = ((currentLower - scaleMin) / (scaleMax - scaleMin)) * 100;
+  const rangeWidthPct = Math.max(0, (diff / (scaleMax - scaleMin)) * 100);
 
   // Format timer countdown [j:]mm:ss
   const formatCountdown = (totalSec: number) => {
@@ -190,50 +195,11 @@ export const BlowerCard: React.FC = () => {
         <fieldset disabled={!canEditThresholds} style={{ border: 'none', padding: 0, margin: 0, opacity: canEditThresholds ? 1 : 0.72 }}>
         <div className={`${styles.panel} animPanelFadeUp`}>
           <div className={styles.steppersGrid}>
-            <div className={styles.stepperBox}>
-              <span className={styles.stepperLabel}>Ambang Atas (Nyala)</span>
-              <div className={styles.stepperCtrl}>
-                <button
-                  className={styles.stepBtn}
-                  onClick={() => setDraftUpper(currentUpper - 1)}
-                  disabled={currentUpper <= currentLower + 3}
-                >
-                  -
-                </button>
-                <span className={styles.stepVal}>{currentUpper}°C</span>
-                <button
-                  className={styles.stepBtn}
-                  onClick={() => setDraftUpper(currentUpper + 1)}
-                  disabled={currentUpper >= 40}
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div className={styles.stepperBox}>
-              <span className={styles.stepperLabel}>Ambang Bawah (Mati)</span>
-              <div className={styles.stepperCtrl}>
-                <button
-                  className={styles.stepBtn}
-                  onClick={() => setDraftLower(currentLower - 1)}
-                  disabled={currentLower <= 15}
-                >
-                  -
-                </button>
-                <span className={styles.stepVal}>{currentLower}°C</span>
-                <button
-                  className={styles.stepBtn}
-                  onClick={() => setDraftLower(currentLower + 1)}
-                  disabled={currentLower >= currentUpper - 3}
-                >
-                  +
-                </button>
-              </div>
-            </div>
+            <ThresholdInput label="Ambang Atas (Nyala)" value={currentUpper} onChange={setDraftUpper} />
+            <ThresholdInput label="Ambang Bawah (Mati)" value={currentLower} onChange={setDraftLower} />
           </div>
 
-          {/* Range Visualizer Scale 15-40 */}
+          {/* Range Visualizer */}
           <div className={styles.rangeSection}>
             <div className={styles.rangeTrack}>
               <div
@@ -242,18 +208,26 @@ export const BlowerCard: React.FC = () => {
               />
             </div>
             <div className={styles.rangeLabels}>
-              <span>15°C</span>
-              <span className={styles.diffLabel}>Selisih: {diff}°C</span>
-              <span>40°C</span>
+              <span>{scaleMin}°C</span>
+              <span className={styles.diffLabel}>Selisih: {String(diff).replace('.', ',')}°C</span>
+              <span>{scaleMax}°C</span>
             </div>
             <button className={styles.quickDiffBtn} onClick={setDraftDiff5}>
               Atur selisih 5°
             </button>
           </div>
 
+          {!thresholdError && diff < 1 && (
+            <p className={styles.smallDiffNote}>
+              Selisih di bawah 1°C bisa membuat blower terlalu sering nyala dan mati.
+            </p>
+          )}
+
           {/* Action Row */}
           <div className={styles.saveActionRow}>
-            {isSettingsDirty ? (
+            {thresholdError ? (
+              <span className={styles.dirtyNotice} role="alert">{thresholdError}</span>
+            ) : isSettingsDirty ? (
               <span className={styles.dirtyNotice}>Perubahan belum disimpan</span>
             ) : settingsNotice ? (
               <span className={styles.saveSuccessNotice}>{settingsNotice}</span>
@@ -269,7 +243,7 @@ export const BlowerCard: React.FC = () => {
               )}
               <button
                 className={styles.saveBtn}
-                disabled={!isSettingsDirty || !canEditThresholds}
+                disabled={!isSettingsDirty || !canEditThresholds || Boolean(thresholdError)}
                 onClick={() => saveSettings()}
               >
                 Simpan pengaturan

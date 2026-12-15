@@ -26,6 +26,7 @@ import { createStorage } from './storage.js';
 import { clockLabel, zonedParts } from './clock.js';
 import { advanceTimer } from './timer.js';
 import { createReadingFilter } from './sensor.js';
+import { parseThresholds, THRESHOLD_RULE } from './thresholds.js';
 import { dailyCsv, dailyReport, monthlyCsv, monthlyReport } from './reports.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -597,10 +598,12 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     if (role !== 'owner') {
       return { status: 403, error: 'Hanya Owner yang dapat mengubah ambang suhu otomatis' };
     }
-    const { upper, lower, expectedVersion } = payload;
-    if (typeof upper !== 'number' || typeof lower !== 'number' || upper - lower < 3 || upper > 40 || lower < 15) {
-      return { status: 400, error: 'Selisih suhu ambang minimal 3°C (rentang 15–40°C)' };
+    const { expectedVersion } = payload;
+    const thresholds = parseThresholds(payload.upper, payload.lower);
+    if (!thresholds) {
+      return { status: 400, error: THRESHOLD_RULE };
     }
+    const { upper, lower } = thresholds;
     if (expectedVersion !== undefined && expectedVersion !== state.settingsVersion) {
       return {
         status: 409,

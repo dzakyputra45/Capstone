@@ -1,6 +1,8 @@
 import { create } from 'zustand';
-import type { BlowerMode } from '../../../lib/schemas';
+import { thresholdSchema, type BlowerMode } from '../../../lib/schemas';
 import { api } from '../../../lib/api';
+
+const round1 = (value: number) => Math.round(value * 10) / 10;
 
 export interface NotificationItem {
   id: string;
@@ -273,33 +275,13 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     }
   },
 
-  setDraftUpper: (val: number) => {
-    const cur = get();
-    const curLower = cur.draftLower ?? cur.lowerThreshold;
-    if (val < curLower + 3) return;
-    if (val > 40) val = 40;
-    set({ draftUpper: val, isSettingsDirty: true });
-  },
-
-  setDraftLower: (val: number) => {
-    const cur = get();
-    const curUpper = cur.draftUpper ?? cur.upperThreshold;
-    if (val > curUpper - 3) return;
-    if (val < 15) val = 15;
-    set({ draftLower: val, isSettingsDirty: true });
-  },
+  // Nilai sementara boleh belum sah selama mengetik; diperiksa saat disimpan
+  setDraftUpper: (val: number) => set({ draftUpper: round1(val), isSettingsDirty: true }),
+  setDraftLower: (val: number) => set({ draftLower: round1(val), isSettingsDirty: true }),
 
   setDraftDiff5: () => {
     const cur = get();
-    const curLower = cur.draftLower ?? cur.lowerThreshold;
-    let newUpper = curLower + 5;
-    if (newUpper > 40) {
-      newUpper = 40;
-      const newLower = Math.max(15, newUpper - 5);
-      set({ draftUpper: newUpper, draftLower: newLower, isSettingsDirty: true });
-    } else {
-      set({ draftUpper: newUpper, isSettingsDirty: true });
-    }
+    set({ draftUpper: round1((cur.draftLower ?? cur.lowerThreshold) + 5), isSettingsDirty: true });
   },
 
   saveSettings: async () => {
@@ -307,10 +289,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const upper = cur.draftUpper ?? cur.upperThreshold;
     const lower = cur.draftLower ?? cur.lowerThreshold;
 
-    if (upper - lower < 3) {
-      set({ settingsNotice: 'Selisih suhu ambang atas dan bawah minimal 3°C.' });
-      return;
-    }
+    if (!thresholdSchema.safeParse({ upper, lower }).success) return; // alasannya tampil di BlowerCard
 
     try {
       const updated = await api.sendCommand({

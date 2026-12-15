@@ -46,8 +46,14 @@ int main() {
   {
     BlowerControl c;
     c.serverOk(false, NAN, NAN);
-    c.serverOk(false, 20, 19);
+    c.serverOk(false, 20, 20);
+    c.serverOk(false, 20, 25);
+    c.serverOk(false, 200, 25);
     check("ambang kosong atau tidak wajar diabaikan", c.upper == 30 && c.lower == 25);
+    c.serverOk(false, 12.5, 12);
+    check("ambang bebas dari web diterima", c.upper == 12.5f && c.lower == 12);
+    c.serverOk(false, 50, -5);
+    check("ambang di luar 15-40 diterima", c.upper == 50 && c.lower == -5);
   }
   {
     BlowerControl c;
