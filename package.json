@@ -9,7 +9,7 @@
     "start": "node server/index.js",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node test-rules.ts",
+    "test": "node test-rules.ts && node --test server/reports.test.js server/sensor.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -1,5 +1,6 @@
 import { thresholdSchema, timerSchema, telemetryReadingSchema, emailSchema } from './src/lib/schemas.ts';
 import { getRolePermissions, getRestrictedReason } from './src/lib/permissions.ts';
+import { getTone } from './src/features/dashboard/state/rules.ts';
 
 console.log('=== TEST VERIFIKASI PERATURAN & KEAMANAN ANGGREK ASTUTI ===\n');
 
@@ -72,4 +73,16 @@ assert('Operator TIDAK boleh kelola user', !operatorPerms.canManageUsers);
 const ownerPerms = getRolePermissions('owner');
 assert('Owner memiliki seluruh hak akses', ownerPerms.canManageUsers && ownerPerms.canConfigureAutoAndThresholds && ownerPerms.canControlManualAndTimer);
 
-console.log(`\nHasil: ${passed}/${total} pengujian berhasil lulus 100%!\n`);
+// 5. Warna status layar tamu
+const normal = { temperature: 27, humidity: 68, sensorOk: true, espOnline: true, fanOn: false, upperThreshold: 30, lowerThreshold: 25 };
+assert('Layar tamu: kondisi ideal berwarna aman', getTone(normal) === 'ok');
+assert('Layar tamu: suhu di ambang atas berwarna panas', getTone({ ...normal, temperature: 30 }) === 'hot');
+assert('Layar tamu: udara kering berwarna panas', getTone({ ...normal, humidity: 45 }) === 'hot');
+assert('Layar tamu: suhu rendah berwarna dingin', getTone({ ...normal, temperature: 18 }) === 'cold');
+assert('Layar tamu: udara lembap berwarna dingin', getTone({ ...normal, humidity: 85 }) === 'cold');
+assert('Layar tamu: alat terputus berwarna offline', getTone({ ...normal, espOnline: false }) === 'off');
+assert('Layar tamu: sensor gagal berwarna offline', getTone({ ...normal, sensorOk: false }) === 'off');
+
+console.log(`\nHasil: ${passed}/${total} pengujian lulus.\n`);
+
+if (passed < total) process.exitCode = 1;

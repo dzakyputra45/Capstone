@@ -1,0 +1,359 @@
+/* Layar tamu: satu layar penuh, dibaca dari jauh. Palet sendiri, kontras lebih tinggi dari dashboard. */
+.page {
+  --g-bg: #f4fbf7;
+  --g-card: #ffffff;
+  --g-ink: #04140d;
+  --g-mute: #2f5a48;
+  --g-line: #bcdccd;
+  --g-stage: #cdeedd;
+  --g-ok: #08703c;
+  --g-hot: #a84800;
+  --g-cold: #005f99;
+  --g-off: #b4001f;
+  --g-on-status: #ffffff;
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 44% 56%;
+  background: var(--g-bg);
+  color: var(--g-ink);
+  font-family: var(--font-ui);
+}
+
+.dark {
+  --g-bg: #06130f;
+  --g-card: #0f2a20;
+  --g-ink: #ffffff;
+  --g-mute: #a9d3c1;
+  --g-line: #1f4a39;
+  --g-stage: #14533c;
+  --g-ok: #3ee58a;
+  --g-hot: #ff9f2e;
+  --g-cold: #4cc3ff;
+  --g-off: #ff5d6c;
+  --g-on-status: #06130f;
+}
+
+.ok { --g-status: var(--g-ok); }
+.hot { --g-status: var(--g-hot); }
+.cold { --g-status: var(--g-cold); }
+.off { --g-status: var(--g-off); }
+
+.idle { cursor: none; }
+
+.stage {
+  position: relative;
+  min-height: 0;
+  background: radial-gradient(ellipse at 50% 45%, var(--g-stage) 0%, var(--g-bg) 72%);
+}
+
+.stage svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── Data ── */
+.data {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 2.4vh;
+  padding: 4vh 3.2vw 3vh 1vw;
+  min-width: 0;
+  min-height: 0;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2vw;
+}
+
+.header h1 {
+  font-size: clamp(18px, 2.1vw, 42px);
+  font-weight: 800;
+}
+
+.header p {
+  color: var(--g-mute);
+  font-size: clamp(12px, 1.2vw, 24px);
+  font-weight: 600;
+}
+
+.clock {
+  font-size: clamp(28px, 3.4vw, 68px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.temperature { align-self: center; }
+
+.name {
+  color: var(--g-mute);
+  font-size: clamp(13px, 1.4vw, 28px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.big {
+  font-size: clamp(90px, min(15vw, 27vh), 320px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  margin-bottom: 1.6vh;
+  font-variant-numeric: tabular-nums;
+}
+
+.big small {
+  font-size: 0.34em;
+  letter-spacing: 0;
+  margin-left: 0.15em;
+  color: var(--g-mute);
+}
+
+.status {
+  display: inline-block;
+  padding: 0.35em 1em;
+  border-radius: var(--radius-pill);
+  background: var(--g-status);
+  color: var(--g-on-status);
+  font-size: clamp(16px, 2vw, 40px);
+  font-weight: 800;
+  transition: background 0.5s;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.4vw;
+}
+
+.card {
+  min-width: 0;
+  padding: 2.4vh 1.8vw;
+  border: 2px solid var(--g-line);
+  border-radius: 18px;
+  background: var(--g-card);
+}
+
+.mid {
+  font-size: clamp(38px, min(5.2vw, 10vh), 130px);
+  font-weight: 800;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.mid small {
+  font-size: 0.42em;
+  color: var(--g-mute);
+}
+
+.sub {
+  color: var(--g-mute);
+  font-size: clamp(13px, 1.3vw, 26px);
+  font-weight: 700;
+}
+
+.bar {
+  height: 1.2vh;
+  margin-top: 1.2vh;
+  border-radius: var(--radius-pill);
+  background: var(--g-line);
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--g-cold);
+  transition: width 1s;
+}
+
+.fanRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1vw;
+}
+
+.fanRow svg {
+  width: 9vh;
+  height: 9vh;
+  flex-shrink: 0;
+}
+
+.rotor {
+  transform-origin: 50px 50px;
+  fill: var(--g-mute);
+}
+
+.fanOn .rotor {
+  fill: var(--g-ok);
+  animation: spin 0.7s linear infinite;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 2vw;
+  color: var(--g-mute);
+  font-size: clamp(12px, 1.2vw, 24px);
+  font-weight: 600;
+}
+
+.dot {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.5em;
+  border-radius: 50%;
+  background: var(--g-ok);
+  animation: blink 1.6s ease-in-out infinite;
+}
+
+.off .dot {
+  background: var(--g-off);
+  animation: none;
+}
+
+/* ── Tombol layar ── */
+.controls {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  transition: opacity 0.3s;
+}
+
+.controls a,
+.controls button {
+  padding: 8px 14px;
+  border: 1px solid var(--g-line);
+  border-radius: var(--radius-pill);
+  background: var(--g-card);
+  color: var(--g-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.idle .controls:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── Animasi anggrek ── */
+.plant { transition: filter 1s; }
+
+.stem {
+  transform-origin: 300px 640px;
+  transition: transform 1.6s ease;
+}
+
+.sway {
+  transform-origin: 300px 640px;
+  animation: sway 6s ease-in-out infinite;
+}
+
+.leaf { transition: transform 1.6s ease; }
+
+.leaf path {
+  transform-origin: 300px 650px;
+  animation: leafSway 7s ease-in-out infinite;
+}
+
+.opening { animation: open 1.8s cubic-bezier(0.3, 1.4, 0.5, 1) backwards; }
+
+.bloom {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: breathe 4.5s ease-in-out infinite;
+}
+
+.petal {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fall 10s linear infinite;
+}
+
+.butterfly { animation: fly 16s ease-in-out infinite; }
+
+.wing {
+  transform-box: fill-box;
+  animation: flap 0.22s ease-in-out infinite alternate;
+}
+
+.wingLeft { transform-origin: right center; }
+
+.wind {
+  opacity: 0;
+  fill: none;
+  stroke: var(--g-cold);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 46 60;
+}
+
+.fanOn .wind {
+  opacity: 0.8;
+  animation: flow 0.8s linear infinite;
+}
+
+.fanOn .sway { animation: windy 1.3s ease-in-out infinite; }
+
+.wilted .stem { transform: rotate(6deg); }
+.wilted .leaf { transform: translateY(14px); }
+
+.off .plant { filter: grayscale(1) brightness(0.8); }
+.off .sway,
+.off .bloom,
+.off .leaf path { animation: none; }
+.off .petal,
+.off .butterfly { display: none; }
+
+@keyframes sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2.2deg); } }
+@keyframes windy { 0%, 100% { transform: rotate(2deg); } 50% { transform: rotate(6deg); } }
+@keyframes leafSway { 50% { transform: rotate(1.4deg); } }
+@keyframes open { from { transform: scale(0) rotate(-90deg); } }
+@keyframes breathe { 0%, 100% { transform: scale(1) rotate(-2deg); } 50% { transform: scale(1.06) rotate(2deg); } }
+@keyframes fall {
+  0% { transform: translate(0, 0) rotate(0); opacity: 0; }
+  12% { opacity: 0.95; }
+  100% { transform: translate(-70px, 420px) rotate(320deg); opacity: 0; }
+}
+@keyframes fly {
+  0%, 100% { transform: translate(80px, 300px); }
+  25% { transform: translate(190px, 140px) rotate(14deg); }
+  50% { transform: translate(470px, 90px) rotate(-8deg); }
+  75% { transform: translate(500px, 390px) rotate(10deg); }
+}
+@keyframes flap { to { transform: scaleX(0.25); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes flow { to { stroke-dashoffset: -106; } }
+@keyframes blink { 50% { opacity: 0.25; } }
+
+/* ── Layar tegak (ponsel, LCD berdiri) ── */
+@media (max-aspect-ratio: 1/1) {
+  .page {
+    grid-template-columns: 1fr;
+    grid-template-rows: 36% 64%;
+  }
+  .data {
+    padding: 1vh 5vw 2vh;
+    gap: 1.6vh;
+  }
+  .card { padding: 1.6vh 4vw; }
+  .fanRow svg {
+    width: 8vw;
+    height: 8vw;
+  }
+}

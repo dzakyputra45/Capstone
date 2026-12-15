@@ -1,4 +1,10 @@
 .heroCard {
+  /* Kartu ini gelap di kedua mode, jadi warna status selalu memakai versi gelap dari tokens.css */
+  --mute: #8b949e;
+  --ok: #3fb950;
+  --hot: #f78166;
+  --cold: #79c0ff;
+
   background-color: var(--hero-bg);
   color: var(--hero-ink);
   border-radius: var(--radius-card);

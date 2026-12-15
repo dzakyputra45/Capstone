@@ -44,6 +44,10 @@ Server backend (`server/index.js`) akan otomatis melayani hasil build statis dar
 
 *(Segera ubah sandi setelah login pertama atau set environment variable `DEFAULT_DEMO_PASSWORD` sebelum inisialisasi awal).*
 
+## Layar Tamu (LCD Greenhouse)
+
+Buka `/tamu`, atau klik **Masuk sebagai tamu** di halaman login. Halaman ini hanya menampilkan suhu, kelembapan, dan status blower, tanpa login dan tanpa tombol kontrol.
+
 ## Skrip Pengujian & Build
 
 ```bash

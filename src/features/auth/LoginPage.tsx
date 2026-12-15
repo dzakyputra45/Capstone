@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useSession } from './useSession';
 import { MIN_PASSWORD_LEN, MAX_PASSWORD_LEN } from '../../lib/api';
 import styles from './LoginPage.module.css';
@@ -112,10 +112,15 @@ export const LoginPage: React.FC = () => {
           <button type="submit" className={styles.submitBtn} disabled={loading}>
             {loading ? 'Memverifikasi...' : 'Masuk'}
           </button>
+
+          <Link to="/tamu" className={styles.guestBtn}>
+            Masuk sebagai tamu
+            <span>Lihat suhu greenhouse tanpa akun</span>
+          </Link>
         </form>
 
         <div className={styles.footerNote}>
-          Akses terbatas hanya untuk pegawai terdaftar via undangan.
+          Akun hanya untuk pegawai terdaftar via undangan.
         </div>
       </div>
     </div>

@@ -44,6 +44,9 @@ function loadNotifPreferences() {
 }
 
 export interface DashboardState {
+  // true setelah status pertama dari server diterima
+  hasServerState: boolean;
+
   // Telemetri
   temperature: number | null;
   humidity: number | null;
@@ -123,6 +126,7 @@ export interface DashboardState {
 }
 
 export const useDashboardStore = create<DashboardState>((set, get) => ({
+  hasServerState: false,
   temperature: null,
   humidity: null,
   sensorOk: false,
@@ -170,7 +174,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 
   applyServerState: (data) => {
     const prev = get();
-    const updates: Partial<DashboardState> = {};
+    const updates: Partial<DashboardState> = { hasServerState: true };
 
     if (data.temperature !== undefined) updates.temperature = data.temperature;
     if (data.humidity !== undefined) updates.humidity = data.humidity;

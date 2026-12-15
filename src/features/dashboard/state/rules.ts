@@ -102,3 +102,15 @@ export function getSensorColor(state: StateSummary): string {
   }
   return 'var(--ok)';
 }
+
+export type Tone = 'ok' | 'hot' | 'cold' | 'off';
+
+/** Kelompok warna untuk kalimat getVerdict; urutan pemeriksaannya harus sama. */
+export function getTone(state: StateSummary): Tone {
+  if (!state.espOnline || !state.sensorOk || state.temperature === null || state.humidity === null) return 'off';
+  if (state.temperature >= state.upperThreshold) return 'hot';
+  if (state.temperature < 20) return 'cold';
+  if (state.humidity < 50) return 'hot';
+  if (state.humidity > 80) return 'cold';
+  return 'ok';
+}

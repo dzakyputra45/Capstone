@@ -16,14 +16,13 @@ interface MonthlyReportItem {
 }
 
 interface MonthlyReportData {
+  source: Source;
   year: number;
   summary: {
     highRiskMonths: string[];
-    cautionMonths: string[];
     hottestMonth: { month: string; maxTemp: number };
     coldestMonth: { month: string; minTemp: number };
-    annualWarning: string;
-  };
+  } | null;
   months: MonthlyReportItem[];
 }
 
@@ -41,6 +40,7 @@ interface DailyReportItem {
 }
 
 interface DailyReportData {
+  source: Source;
   year: number;
   month: number;
   monthName: string;
@@ -51,7 +51,7 @@ interface DailyReportData {
     dangerDays: number;
     cautionDays: number;
     safeDays: number;
-  };
+  } | null;
   days: DailyReportItem[];
 }
 
@@ -60,7 +60,10 @@ interface ReportSectionProps {
 }
 
 type ViewMode = 'monthly' | 'daily';
+type Source = 'sensor' | 'estimate';
 type RiskFilter = 'all' | 'Aman' | 'Waspada' | 'Bahaya';
+
+const LOAD_ERROR = 'Gagal memuat laporan. Periksa koneksi ke server, lalu muat ulang halaman.';
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = [CURRENT_YEAR, CURRENT_YEAR - 1];
@@ -72,14 +75,24 @@ const MONTH_OPTIONS = [
 
 export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) => {
   const [viewMode, setViewMode] = useState<ViewMode>('monthly');
+  const [source, setSource] = useState<Source>('sensor');
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const [dailyMonth, setDailyMonth] = useState<number>(() => new Date().getMonth() + 1);
   const [riskFilter, setRiskFilter] = useState<RiskFilter>('all');
 
-  const [report, setReport] = useState<MonthlyReportData | null>(null);
-  const [dailyReport, setDailyReport] = useState<DailyReportData | null>(null);
+  const [loadedReport, setReport] = useState<MonthlyReportData | null>(null);
+  const [loadedDailyReport, setDailyReport] = useState<DailyReportData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+
+  // Abaikan hasil pilihan sebelumnya, supaya perkiraan tidak pernah tampil sebagai data sensor
+  const report = loadedReport?.source === source && loadedReport.year === year ? loadedReport : null;
+  const dailyReport =
+    loadedDailyReport?.source === source &&
+    loadedDailyReport.year === year &&
+    loadedDailyReport.month === dailyMonth
+      ? loadedDailyReport
+      : null;
 
   useEffect(() => {
     let isMounted = true;
@@ -88,11 +101,11 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
     const load = async () => {
       try {
         if (viewMode === 'monthly') {
-          const res = await authFetch(`/api/reports/monthly?year=${year}`, { signal: controller.signal });
+          const res = await authFetch(`/api/reports/monthly?year=${year}&source=${source}`, { signal: controller.signal });
           const data = res.ok ? await res.json() : null;
           if (isMounted && data) setReport(data);
         } else {
-          const res = await authFetch(`/api/reports/daily?year=${year}&month=${dailyMonth}`, { signal: controller.signal });
+          const res = await authFetch(`/api/reports/daily?year=${year}&month=${dailyMonth}&source=${source}`, { signal: controller.signal });
           const data = res.ok ? await res.json() : null;
           if (isMounted && data) setDailyReport(data);
         }
@@ -108,7 +121,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
       isMounted = false;
       controller.abort();
     };
-  }, [viewMode, year, dailyMonth]);
+  }, [viewMode, source, year, dailyMonth]);
 
   const handleSwitchMode = (mode: ViewMode) => {
     if (mode === viewMode) return;
@@ -118,6 +131,13 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
       setDailyMonth(parseInt(selectedMonth, 10));
     }
     setViewMode(mode);
+  };
+
+  const handleSourceChange = (next: Source) => {
+    if (next === source) return;
+    setLoading(true);
+    setRiskFilter('all');
+    setSource(next);
   };
 
   const handleOpenMonthDaily = (monthIndex: number) => {
@@ -141,8 +161,8 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
   const handleDownload = async () => {
     const url =
       viewMode === 'daily'
-        ? `/api/reports/export?mode=daily&year=${year}&month=${dailyMonth}`
-        : `/api/reports/export?mode=monthly&year=${year}&month=${selectedMonth}`;
+        ? `/api/reports/export?mode=daily&year=${year}&month=${dailyMonth}&source=${source}`
+        : `/api/reports/export?mode=monthly&year=${year}&month=${selectedMonth}&source=${source}`;
     try {
       const res = await authFetch(url);
       if (!res.ok) return;
@@ -151,9 +171,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
       const a = document.createElement('a');
       a.href = blobUrl;
       a.download =
-        viewMode === 'daily'
-          ? `Rekap_Harian_Suhu_${MONTH_OPTIONS[dailyMonth - 1]}_${year}.csv`
-          : `Rekap_Suhu_Anggrek_${year}.csv`;
+        res.headers.get('Content-Disposition')?.match(/filename="(.+)"/)?.[1] ?? 'Rekap_Suhu.csv';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -307,10 +325,34 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
         </div>
       </div>
 
+      {/* Sumber data: hasil sensor dan perkiraan tidak pernah ditampilkan bersamaan */}
+      <div className={styles.filterBar}>
+        <span className={styles.filterLabel}>Sumber Data:</span>
+        <div className={styles.filterPills}>
+          {([['sensor', 'Data Sensor'], ['estimate', 'Perkiraan Iklim']] as [Source, string][]).map(([key, label]) => (
+            <button
+              key={key}
+              className={`${styles.filterPill} ${source === key ? styles.filterPillActive : ''}`}
+              aria-pressed={source === key}
+              onClick={() => handleSourceChange(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {source === 'estimate' && (
+        <div className={styles.estimateNotice}>
+          <strong>Ini perkiraan, bukan hasil sensor.</strong> Angka dibuat dari pola iklim umum sebagai gambaran,
+          jadi tidak bisa dipakai sebagai bukti kondisi greenhouse.
+        </div>
+      )}
+
       {/* ── MODE BULANAN ─────────────────────────────────────── */}
       {viewMode === 'monthly' && (
         <>
-          {report?.summary && (
+          {source === 'sensor' && !!report?.summary?.highRiskMonths.length && (
             <div className={styles.alertCard}>
               <div className={styles.alertIcon}>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
@@ -320,13 +362,15 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
                 </svg>
               </div>
               <div className={styles.alertContent}>
-                <h4>Kewaspadaan Iklim ({year})</h4>
-                <p>{report.summary.annualWarning}</p>
+                <h4>Suhu Berbahaya Tercatat ({year})</h4>
+                <p>
+                  Sensor mencatat suhu di atas batas aman anggrek pada bulan {report.summary.highRiskMonths.join(', ')}.
+                </p>
               </div>
             </div>
           )}
 
-          {report && (
+          {source === 'sensor' && report?.summary && (
             <div className={styles.statsGrid}>
               <div className={styles.statCard}>
                 <span className={styles.statLabel}>Bulan Terpanas</span>
@@ -351,7 +395,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
               <div className={styles.statCard}>
                 <span className={styles.statLabel}>Batas Aman Anggrek</span>
                 <span className={styles.statValue} style={{ color: 'var(--ok)' }}>20°C – 30°C</span>
-                <span className={styles.statSub}>Kelembapan ideal 60% – 80%</span>
+                <span className={styles.statSub}>Kelembapan ideal 50% – 80%</span>
               </div>
             </div>
           )}
@@ -367,7 +411,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
                   <th>Kelembapan</th>
                   <th>Lonjakan (&gt;30°C)</th>
                   <th>Status</th>
-                  <th>Catatan Agronomi</th>
+                  <th>Catatan</th>
                   <th></th>
                 </tr>
               </thead>
@@ -381,7 +425,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
                 ) : filteredMonths.length === 0 ? (
                   <tr>
                     <td colSpan={9} className={styles.emptyCell}>
-                      Tidak ada data untuk periode ini.
+                      {report ? 'Belum ada data sensor untuk periode ini.' : LOAD_ERROR}
                     </td>
                   </tr>
                 ) : (
@@ -417,7 +461,7 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
       {/* ── MODE HARIAN ──────────────────────────────────────── */}
       {viewMode === 'daily' && (
         <>
-          {dailyReport?.summary && (
+          {source === 'sensor' && dailyReport?.summary && (
             <div className={styles.statsGrid}>
               <div className={styles.statCard}>
                 <span className={styles.statLabel}>Rata-rata Bulan Ini</span>
@@ -491,7 +535,11 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
                 ) : filteredDays.length === 0 ? (
                   <tr>
                     <td colSpan={6} className={styles.emptyCell}>
-                      Tidak ada hari dengan status tersebut.
+                      {!dailyReport
+                        ? LOAD_ERROR
+                        : dailyReport.days.length
+                        ? 'Tidak ada hari dengan status tersebut.'
+                        : 'Belum ada data sensor untuk bulan ini.'}
                     </td>
                   </tr>
                 ) : (

@@ -23,6 +23,8 @@ import {
   MAX_PASSWORD_LEN,
   BLOWER_TOTAL_KW,
 } from './store.js';
+import { createReadingFilter } from './sensor.js';
+import { dailyCsv, dailyReport, monthlyCsv, monthlyReport } from './reports.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -445,6 +447,7 @@ setInterval(() => {
 const httpServer = createServer(app);
 const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
+// Dikirim juga ke layar tamu tanpa login: jangan masukkan data pengguna di sini
 function getPublicState() {
   const today = ensureDailyEntry(db);
   const activeSecondsToday = today.blowerOnSeconds || 0;
@@ -460,8 +463,6 @@ function getPublicState() {
     upperThreshold: state.upperThreshold,
     lowerThreshold: state.lowerThreshold,
     settingsVersion: state.settingsVersion,
-    settingsUpdatedBy: state.settingsUpdatedBy,
-    settingsUpdatedAt: state.settingsUpdatedAt,
     lastDataTimestamp: state.lastDataTimestamp,
     chartHistory: state.chartHistory,
     timerType: state.timerType,
@@ -1005,6 +1006,30 @@ function checkDeviceKeyIfRequired(req, res) {
   return true;
 }
 
+const checkReading = createReadingFilter();
+
+function handleSensorError(res) {
+  state.espOnline = true;
+  state.sensorOk = false;
+  state.temperature = null;
+  state.humidity = null;
+  state.lastDataTimestamp = Date.now();
+  db.device.lastSeen = new Date().toISOString();
+  resetEspTimeout();
+  scheduleSaveDb(db);
+  broadcastState();
+  sendTelegramAlert(
+    'sensorOff',
+    '⚠️ <b>Sensor DHT11 Tidak Terbaca</b>\nESP32 terhubung, namun pembacaan sensor gagal.'
+  );
+  return res.json({
+    ok: true,
+    status: 'sensor_error_received',
+    fan: state.fanOn,
+    mode: state.mode,
+  });
+}
+
 app.post('/api/telemetry', (req, res) => {
   if (!checkDeviceKeyIfRequired(req, res)) return;
 
@@ -1013,25 +1038,7 @@ app.post('/api/telemetry', (req, res) => {
   const rawH = body.h ?? body.humidity ?? body.hum;
 
   if (body.sensorOk === false || rawT === null || rawH === null) {
-    state.espOnline = true;
-    state.sensorOk = false;
-    state.temperature = null;
-    state.humidity = null;
-    state.lastDataTimestamp = Date.now();
-    db.device.lastSeen = new Date().toISOString();
-    resetEspTimeout();
-    scheduleSaveDb(db);
-    broadcastState();
-    sendTelegramAlert(
-      'sensorOff',
-      '⚠️ <b>Sensor DHT11 Tidak Terbaca</b>\nESP32 terhubung, namun pembacaan sensor gagal (NaN).'
-    );
-    return res.json({
-      ok: true,
-      status: 'sensor_error_received',
-      fan: state.fanOn,
-      mode: state.mode,
-    });
+    return handleSensorError(res);
   }
 
   const t = typeof rawT === 'string' ? parseFloat(rawT) : rawT;
@@ -1045,6 +1052,22 @@ app.post('/api/telemetry', (req, res) => {
 
   if (t < -20 || t > 70 || h < 0 || h > 100) {
     return res.status(400).json({ error: 'Nilai di luar rentang wajar (t: -20..70, h: 0..100)' });
+  }
+
+  const reading = checkReading(t, h);
+  if (reading !== 'ok') {
+    console.warn(`[ESP32] Salah baca diabaikan -> Suhu: ${t}°C, Kelembapan: ${h}%`);
+    if (reading === 'failed') return handleSensorError(res);
+    if (state.espOnline) resetEspTimeout();
+    // Tetap 200 agar ESP32 tidak mengira server terputus
+    return res.json({
+      ok: true,
+      status: 'reading_ignored',
+      fan: state.fanOn,
+      mode: state.mode,
+      upperThreshold: state.upperThreshold,
+      lowerThreshold: state.lowerThreshold,
+    });
   }
 
   const wasOffline = !state.espOnline;
@@ -1145,7 +1168,7 @@ app.get('/api/state', (_req, res) => {
   res.json(getPublicState());
 });
 
-app.get('/api/settings', (_req, res) => {
+app.get('/api/settings', requireAuth, (_req, res) => {
   res.json({
     version: state.settingsVersion,
     upperThreshold: state.upperThreshold,
@@ -1165,278 +1188,34 @@ app.post('/api/command', requireAuth, (req, res) => {
 });
 
 // ── Laporan Rekapitulasi Suhu Bulanan & Tahunan ─────────────
-const MONTH_NAMES = [
-  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
-];
-const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-
-function seededRatio(seed) {
-  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
-  return x - Math.floor(x);
-}
-
-function generateMonthlyReport(year = new Date().getFullYear()) {
-  const baseProfile = [
-    { monthIndex: 1, baseTemp: 26.8, maxOffset: 4.5, minOffset: 4.8, baseHum: 84, spikeCount: 8, status: 'Aman', notes: 'Curah hujan tinggi, suhu sejuk. Waspadai kelembapan berlebih yang memicu jamur.' },
-    { monthIndex: 2, baseTemp: 27.0, maxOffset: 4.2, minOffset: 4.5, baseHum: 82, spikeCount: 10, status: 'Aman', notes: 'Kondisi stabil. Pastikan sirkulasi udara baik setelah penyiraman.' },
-    { monthIndex: 3, baseTemp: 27.8, maxOffset: 4.8, minOffset: 4.2, baseHum: 78, spikeCount: 14, status: 'Aman', notes: 'Suhu mulai menghangat. Masa tumbuh tunas anggrek sangat baik.' },
-    { monthIndex: 4, baseTemp: 28.2, maxOffset: 5.1, minOffset: 4.0, baseHum: 74, spikeCount: 18, status: 'Aman', notes: 'Suhu ideal untuk pembungaan anggrek (26°C - 29°C).' },
-    { monthIndex: 5, baseTemp: 28.6, maxOffset: 5.4, minOffset: 4.1, baseHum: 70, spikeCount: 22, status: 'Waspada', notes: 'Awal kemarau. Blower mulai sering bekerja di siang hari (11:00-14:00).' },
-    { monthIndex: 6, baseTemp: 28.4, maxOffset: 5.2, minOffset: 4.9, baseHum: 68, spikeCount: 20, status: 'Aman', notes: 'Angin kencang kemarau, suhu malam cukup dingin (19°C).' },
-    { monthIndex: 7, baseTemp: 28.2, maxOffset: 5.3, minOffset: 5.2, baseHum: 66, spikeCount: 19, status: 'Aman', notes: 'Kondisi kering sejuk. Waktu yang baik untuk pemberian pupuk bunga.' },
-    { monthIndex: 8, baseTemp: 29.1, maxOffset: 5.7, minOffset: 4.6, baseHum: 63, spikeCount: 26, status: 'Waspada', notes: 'Suhu siang kerap mencapai 31.5°C. Pantau cadangan air pengabutan.' },
-    { monthIndex: 9, baseTemp: 30.2, maxOffset: 6.2, minOffset: 4.2, baseHum: 58, spikeCount: 41, status: 'Bahaya', notes: '⚠️ PERLU DIWASPADAI: Puncak kemarau. Rawan suhu melewati 30°C. Risiko daun terbakar & bunga rontok prematur.' },
-    { monthIndex: 10, baseTemp: 30.8, maxOffset: 6.4, minOffset: 4.0, baseHum: 56, spikeCount: 48, status: 'Bahaya', notes: '⚠️ PERLU DIWASPADAI TINGGI: Bulan terpanas. Blower wajib beroperasi maksimal & tingkatkan misting.' },
-    { monthIndex: 11, baseTemp: 29.7, maxOffset: 5.8, minOffset: 4.3, baseHum: 68, spikeCount: 33, status: 'Waspada', notes: '⚠️ PERLU DIWASPADAI: Masa peralihan pancaroba. Pantau fluktuasi suhu ekstrem.' },
-    { monthIndex: 12, baseTemp: 27.5, maxOffset: 4.6, minOffset: 4.4, baseHum: 80, spikeCount: 12, status: 'Aman', notes: 'Kembali ke musim hujan. Suhu normal dan anggrek kembali stabil.' },
-  ];
-
-  return baseProfile.map((p) => {
-    const mm = String(p.monthIndex).padStart(2, '0');
-    const prefix = `${year}-${mm}-`;
-    const measuredDays = Object.values(db.dailyTelemetry).filter(
-      (d) => d.date && d.date.startsWith(prefix) && d.count > 0
-    );
-
-    if (measuredDays.length > 0) {
-      const totalCount = measuredDays.reduce((s, d) => s + d.count, 0);
-      const sumTemp = measuredDays.reduce((s, d) => s + d.sumTemp, 0);
-      const sumHum = measuredDays.reduce((s, d) => s + d.sumHum, 0);
-      const avgTemp = Math.round((sumTemp / totalCount) * 10) / 10;
-      const avgHumidity = Math.round(sumHum / totalCount);
-      const maxTemp = Math.max(...measuredDays.map((d) => d.maxTemp ?? avgTemp));
-      const minTemp = Math.min(...measuredDays.map((d) => d.minTemp ?? avgTemp));
-      const heatSpikes = measuredDays.reduce((s, d) => s + (d.heatSpikes || 0), 0);
-
-      let riskLevel = 'Aman';
-      if (maxTemp >= 32.5 || heatSpikes >= 15) riskLevel = 'Bahaya';
-      else if (maxTemp >= 30.2 || heatSpikes >= 5) riskLevel = 'Waspada';
-
-      return {
-        monthIndex: p.monthIndex,
-        monthName: MONTH_NAMES[p.monthIndex - 1],
-        year,
-        avgTemp,
-        maxTemp,
-        minTemp,
-        avgHumidity,
-        heatSpikes,
-        riskLevel,
-        notes: `[Data Sensor Riil • ${measuredDays.length} hari tercatat] ${p.notes}`,
-        source: 'measured',
-        idealTempRange: '20°C - 30°C',
-      };
-    }
-
-    return {
-      monthIndex: p.monthIndex,
-      monthName: MONTH_NAMES[p.monthIndex - 1],
-      year,
-      avgTemp: p.baseTemp,
-      maxTemp: Math.round((p.baseTemp + p.maxOffset) * 10) / 10,
-      minTemp: Math.round((p.baseTemp - p.minOffset) * 10) / 10,
-      avgHumidity: p.baseHum,
-      heatSpikes: p.spikeCount,
-      riskLevel: p.status,
-      notes: `[Estimasi Profil Iklim] ${p.notes}`,
-      source: 'baseline',
-      idealTempRange: '20°C - 30°C',
-    };
-  });
-}
-
-function generateDailyReport(year = new Date().getFullYear(), month = 1) {
-  const safeMonth = Math.min(12, Math.max(1, parseInt(month, 10) || 1));
-  const monthlyList = generateMonthlyReport(year);
-  const monthProfile = monthlyList.find((m) => m.monthIndex === safeMonth) || monthlyList[0];
-  const daysInMonth = new Date(year, safeMonth, 0).getDate();
-
-  const days = [];
-  for (let d = 1; d <= daysInMonth; d++) {
-    const mm = String(safeMonth).padStart(2, '0');
-    const dd = String(d).padStart(2, '0');
-    const dateKey = `${year}-${mm}-${dd}`;
-    const dateObj = new Date(year, safeMonth - 1, d);
-    const dayName = DAY_NAMES[dateObj.getDay()];
-
-    const measured = db.dailyTelemetry[dateKey];
-    let avgTemp;
-    let maxTemp;
-    let minTemp;
-    let avgHumidity;
-    let heatSpikes;
-    let source;
-
-    if (measured && measured.count > 0) {
-      avgTemp = Math.round((measured.sumTemp / measured.count) * 10) / 10;
-      avgHumidity = Math.round(measured.sumHum / measured.count);
-      maxTemp = measured.maxTemp ?? avgTemp;
-      minTemp = measured.minTemp ?? avgTemp;
-      heatSpikes = measured.heatSpikes || 0;
-      source = 'measured';
-    } else {
-      const seed = year * 10000 + safeMonth * 100 + d;
-      const r1 = seededRatio(seed);
-      const r2 = seededRatio(seed + 31);
-      const r3 = seededRatio(seed + 67);
-      const tempShift = (r1 - 0.5) * 2.4;
-      avgTemp = Math.round((monthProfile.avgTemp + tempShift) * 10) / 10;
-      maxTemp = Math.round((avgTemp + 2.6 + r2 * 2.4) * 10) / 10;
-      minTemp = Math.round((avgTemp - 2.4 - r3 * 1.8) * 10) / 10;
-      avgHumidity = Math.min(95, Math.max(45, Math.round(monthProfile.avgHumidity + (0.5 - r1) * 12)));
-      heatSpikes = maxTemp >= 32.5 ? Math.max(2, Math.round(2 + r2 * 3)) : maxTemp >= 30.2 ? 1 : 0;
-      source = 'baseline';
-    }
-
-    let riskLevel = 'Aman';
-    let notes = 'Suhu dan kelembapan dalam batas optimal anggrek.';
-    if (maxTemp >= 32.5) {
-      riskLevel = 'Bahaya';
-      notes = 'Suhu siang melewati batas aman. Aktifkan blower penuh & tambah misting.';
-    } else if (maxTemp >= 30.2) {
-      riskLevel = 'Waspada';
-      notes = 'Suhu siang cukup hangat, pantau sirkulasi udara.';
-    } else if (avgHumidity >= 83) {
-      notes = 'Kelembapan tinggi, pastikan sirkulasi udara lancar setelah siram.';
-    }
-
-    if (source === 'measured') {
-      notes = `[Sensor Riil • ${measured.count} sampel] ${notes}`;
-    } else {
-      notes = `[Estimasi] ${notes}`;
-    }
-
-    days.push({
-      day: d,
-      date: dateKey,
-      dayName,
-      avgTemp,
-      maxTemp,
-      minTemp,
-      avgHumidity,
-      heatSpikes,
-      riskLevel,
-      notes,
-      source,
-    });
-  }
-
+function readReportQuery(query) {
+  const now = new Date();
   return {
-    year,
-    month: safeMonth,
-    monthName: MONTH_NAMES[safeMonth - 1],
-    days,
+    year: parseInt(query.year, 10) || now.getFullYear(),
+    month: parseInt(query.month, 10) || now.getMonth() + 1,
+    source: query.source === 'estimate' ? 'estimate' : 'sensor',
   };
 }
 
 app.get('/api/reports/daily', requireAuth, (req, res) => {
-  const year = parseInt(req.query.year, 10) || new Date().getFullYear();
-  const month = parseInt(req.query.month, 10) || (new Date().getMonth() + 1);
-  const daily = generateDailyReport(year, month);
-
-  const hottestDay = [...daily.days].sort((a, b) => b.maxTemp - a.maxTemp)[0];
-  const coldestDay = [...daily.days].sort((a, b) => a.minTemp - b.minTemp)[0];
-  const avgMonthTemp = Math.round((daily.days.reduce((sum, d) => sum + d.avgTemp, 0) / daily.days.length) * 10) / 10;
-  const dangerDays = daily.days.filter((d) => d.riskLevel === 'Bahaya').length;
-  const cautionDays = daily.days.filter((d) => d.riskLevel === 'Waspada').length;
-  const safeDays = daily.days.filter((d) => d.riskLevel === 'Aman').length;
-
-  res.json({
-    year: daily.year,
-    month: daily.month,
-    monthName: daily.monthName,
-    generatedAt: new Date().toISOString(),
-    summary: {
-      avgTemp: avgMonthTemp,
-      hottestDay: { day: hottestDay.day, date: hottestDay.date, maxTemp: hottestDay.maxTemp },
-      coldestDay: { day: coldestDay.day, date: coldestDay.date, minTemp: coldestDay.minTemp },
-      dangerDays,
-      cautionDays,
-      safeDays,
-    },
-    days: daily.days,
-  });
+  const { year, month, source } = readReportQuery(req.query);
+  res.json(dailyReport(db.dailyTelemetry, year, month, source));
 });
 
 app.get('/api/reports/monthly', requireAuth, (req, res) => {
-  const year = parseInt(req.query.year, 10) || new Date().getFullYear();
-  const reports = generateMonthlyReport(year);
-
-  const highRiskMonths = reports.filter((r) => r.riskLevel === 'Bahaya').map((r) => r.monthName);
-  const cautionMonths = reports.filter((r) => r.riskLevel === 'Waspada').map((r) => r.monthName);
-  const hottestMonth = [...reports].sort((a, b) => b.maxTemp - a.maxTemp)[0];
-  const coldestMonth = [...reports].sort((a, b) => a.minTemp - b.minTemp)[0];
-
-  res.json({
-    year,
-    generatedAt: new Date().toISOString(),
-    summary: {
-      highRiskMonths,
-      cautionMonths,
-      hottestMonth: { month: hottestMonth.monthName, maxTemp: hottestMonth.maxTemp },
-      coldestMonth: { month: coldestMonth.monthName, minTemp: coldestMonth.minTemp },
-      annualWarning: highRiskMonths.length
-        ? `Bulan ${highRiskMonths.join(' dan ')} merupakan periode paling kritis yang harus diwaspadai untuk anggrek karena suhu panas ekstrim.`
-        : 'Tidak ada bulan berisiko bahaya pada tahun ini.',
-    },
-    months: reports,
-  });
+  const { year, source } = readReportQuery(req.query);
+  res.json(monthlyReport(db.dailyTelemetry, year, source));
 });
 
 app.get('/api/reports/export', requireAuth, (req, res) => {
-  const year = parseInt(req.query.year, 10) || new Date().getFullYear();
-  const mode = req.query.mode === 'daily' ? 'daily' : 'monthly';
-  const selectedMonth = req.query.month;
-
-  if (mode === 'daily') {
-    const monthNum = parseInt(selectedMonth, 10) || (new Date().getMonth() + 1);
-    const daily = generateDailyReport(year, monthNum);
-
-    let csv = '\uFEFF';
-    csv += '=========================================================================\r\n';
-    csv += `LAPORAN HARIAN SUHU & KELEMBAPAN GREENHOUSE - ANGGREK ASTUTI\r\n`;
-    csv += `Periode: ${daily.monthName} ${year} | Dicetak Pada: ${new Date().toLocaleString('id-ID')}\r\n`;
-    csv += `Target Tanaman: Anggrek (Batas Aman Suhu: 20.0°C - 30.0°C)\r\n`;
-    csv += '=========================================================================\r\n\r\n';
-
-    csv += 'Tanggal,Hari,Suhu Rata-rata (°C),Suhu Maksimum (°C),Suhu Minimum (°C),Kelembapan Rata-rata (%),Lonjakan Panas (>30°C),Status Risiko,Sumber Data,Catatan\r\n';
-    daily.days.forEach((d) => {
-      const escapedNotes = `"${d.notes.replace(/"/g, '""')}"`;
-      csv += `${d.date},${d.dayName},${d.avgTemp},${d.maxTemp},${d.minTemp},${d.avgHumidity}%,${d.heatSpikes} kali,${d.riskLevel},${d.source === 'measured' ? 'Sensor Riil' : 'Estimasi'},${escapedNotes}\r\n`;
-    });
-
-    const filename = `Rekap_Harian_Suhu_${daily.monthName}_${year}.csv`;
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    return res.send(csv);
-  }
-
-  const reports = generateMonthlyReport(year);
-  const filteredReports = selectedMonth && selectedMonth !== 'all'
-    ? reports.filter((r) => r.monthIndex === parseInt(selectedMonth, 10))
-    : reports;
-
-  let csv = '\uFEFF';
-  csv += '=========================================================================\r\n';
-  csv += `LAPORAN REKAPITULASI IKLIM & SUHU GREENHOUSE - ANGGREK ASTUTI\r\n`;
-  csv += `Tahun: ${year} | Dicetak Pada: ${new Date().toLocaleString('id-ID')}\r\n`;
-  csv += `Target Tanaman: Anggrek (Batas Aman Suhu: 20.0°C - 30.0°C)\r\n`;
-  csv += '=========================================================================\r\n\r\n';
-
-  csv += 'Bulan,Tahun,Suhu Rata-rata (°C),Suhu Maksimum (°C),Suhu Minimum (°C),Kelembapan Rata-rata (%),Frekuensi Suhu Panas (>30°C),Tingkat Risiko,Sumber Data,Rekomendasi Agronomi Anggrek\r\n';
-  filteredReports.forEach((r) => {
-    const escapedNotes = `"${r.notes.replace(/"/g, '""')}"`;
-    csv += `${r.monthName},${r.year},${r.avgTemp},${r.maxTemp},${r.minTemp},${r.avgHumidity}%,${r.heatSpikes} kali,${r.riskLevel},${r.source === 'measured' ? 'Sensor Riil' : 'Estimasi'},${escapedNotes}\r\n`;
-  });
-
-  const filename = selectedMonth && selectedMonth !== 'all'
-    ? `Rekap_Suhu_Anggrek_${MONTH_NAMES[parseInt(selectedMonth, 10) - 1]}_${year}.csv`
-    : `Rekap_Tahunan_Suhu_Anggrek_${year}.csv`;
-
+  const { year, month, source } = readReportQuery(req.query);
+  const { filename, content } =
+    req.query.mode === 'daily'
+      ? dailyCsv(dailyReport(db.dailyTelemetry, year, month, source))
+      : monthlyCsv(monthlyReport(db.dailyTelemetry, year, source), parseInt(req.query.month, 10) || null);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  res.send(csv);
+  res.send(content);
 });
 
 // ── Endpoint Konfigurasi & Tes Telegram Bot (Owner) ─────────

@@ -1,9 +1,10 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { LoginPage } from './features/auth/LoginPage';
 import { InvitePage } from './features/auth/InvitePage';
 import { RequireRole } from './features/auth/RequireRole';
 import { Dashboard } from './features/dashboard/Dashboard';
+import { GuestPage } from './features/guest/GuestPage';
 import { NotFoundPage } from './components/NotFoundPage';
 import { NotifProvider } from './features/dashboard/notifications/NotifProvider';
 
@@ -18,8 +19,17 @@ export const App: React.FC = () => {
 
   return (
     <BrowserRouter>
-      <NotifProvider>
-        <Routes>
+      <Routes>
+        {/* Layar tamu tanpa login; di luar NotifProvider agar notifikasi tidak muncul di LCD */}
+        <Route path="/tamu" element={<GuestPage />} />
+
+        <Route
+          element={
+            <NotifProvider>
+              <Outlet />
+            </NotifProvider>
+          }
+        >
           {/* Halaman Login (pertama kali dibuka) */}
           <Route path="/" element={<LoginPage />} />
 
@@ -48,8 +58,8 @@ export const App: React.FC = () => {
 
           {/* 404 Biasa */}
           <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </NotifProvider>
+        </Route>
+      </Routes>
     </BrowserRouter>
   );
 };

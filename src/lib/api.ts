@@ -178,7 +178,7 @@ export const api = {
 
   // Settings
   async getSettings(): Promise<ServerSettings> {
-    const res = await fetch('/api/settings', { cache: 'no-store' });
+    const res = await authFetch('/api/settings', { cache: 'no-store' });
     return parseJsonOrThrow<ServerSettings>(res, 'Gagal memuat pengaturan');
   },
 

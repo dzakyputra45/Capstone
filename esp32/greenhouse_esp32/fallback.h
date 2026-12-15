@@ -3,6 +3,8 @@
 
 // Jumlah kegagalan berturut-turut sebelum ESP32 mengambil alih kontrol blower
 const int FALLBACK_AFTER_FAILURES = 3;
+// DHT11 kadang mengirim 0 saat salah baca; samakan dengan batas di server/sensor.js
+const float MIN_PLAUSIBLE_TEMP = 5;
 
 // Mengikuti server selama tersambung. Jika server tidak bisa dihubungi,
 // blower dikendalikan sendiri memakai ambang terakhir yang diterima.
@@ -24,7 +26,8 @@ struct BlowerControl {
 
   void serverFailed(float temp) {
     if (failures < FALLBACK_AFTER_FAILURES) failures++;
-    if (failures < FALLBACK_AFTER_FAILURES || isnan(temp)) return;
+    if (failures < FALLBACK_AFTER_FAILURES) return;
+    if (isnan(temp) || temp < MIN_PLAUSIBLE_TEMP) return;
     if (temp >= upper) fanOn = true;
     else if (temp <= lower) fanOn = false;
   }

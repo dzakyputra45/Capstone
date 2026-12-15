@@ -11,6 +11,7 @@ const NotifContext = createContext<NotifContextType | null>(null);
 export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastData[]>([]);
 
+  const hasServerState = useDashboardStore((s) => s.hasServerState);
   const fanOn = useDashboardStore((s) => s.fanOn);
   const espOnline = useDashboardStore((s) => s.espOnline);
   const sensorOk = useDashboardStore((s) => s.sensorOk);
@@ -25,6 +26,8 @@ export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     sensorOk,
     tempAlertTriggered: false,
   });
+  // Status pertama dari server hanya menjadi titik awal, bukan perubahan yang perlu diberitahukan
+  const baselineReady = useRef(false);
 
   const showToast = (title: string, message: string) => {
     const newToast: ToastData = {
@@ -41,7 +44,7 @@ export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Rule 1: Blower 0 -> 1
   useEffect(() => {
-    if (!prevRef.current.fanOn && fanOn && notifPreferences.fanOn) {
+    if (baselineReady.current && !prevRef.current.fanOn && fanOn && notifPreferences.fanOn) {
       let desc = 'Blower dinyalakan';
       if (mode === 'auto') {
         desc = `Blower otomatis menyala (Suhu ${temperature ? temperature.toFixed(1) : ''}°C)`;
@@ -57,6 +60,10 @@ export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Rule 2: ESP Online -> Offline
   useEffect(() => {
+    if (!baselineReady.current) {
+      prevRef.current.espOnline = espOnline;
+      return;
+    }
     if (prevRef.current.espOnline && !espOnline && notifPreferences.espOffline) {
       showToast('Alat Terputus', 'Alat utama (ESP32) terputus.');
     } else if (!prevRef.current.espOnline && espOnline && notifPreferences.espOffline) {
@@ -67,7 +74,7 @@ export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Rule 3: Sensor Aktif -> Mati
   useEffect(() => {
-    if (espOnline && notifPreferences.sensorOff) {
+    if (baselineReady.current && espOnline && notifPreferences.sensorOff) {
       if (prevRef.current.sensorOk && !sensorOk) {
         showToast('Sensor Mati', 'Sensor tidak aktif, suhu tidak terbaca.');
       } else if (!prevRef.current.sensorOk && sensorOk) {
@@ -93,6 +100,11 @@ export const NotifProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     }
   }, [temperature, upperThreshold, sensorOk, espOnline, notifPreferences.tempHigh]);
+
+  // Harus tetap menjadi efek terakhir agar aturan di atas melihat status awal lebih dulu
+  useEffect(() => {
+    if (hasServerState) baselineReady.current = true;
+  }, [hasServerState]);
 
   return (
     <NotifContext.Provider value={{ showToast }}>

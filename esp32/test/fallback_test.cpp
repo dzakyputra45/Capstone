@@ -63,6 +63,17 @@ int main() {
     check("sensor gagal saat terputus: kondisi dipertahankan", c.fanOn);
   }
 
+  {
+    BlowerControl c;
+    c.serverOk(true, 30, 25);
+    fail(c, 0, 5);
+    check("salah baca 0 derajat saat terputus: blower tidak dimatikan", c.fanOn);
+    fail(c, 0.2, 1);
+    check("salah baca 0,2 derajat saat terputus: blower tidak dimatikan", c.fanOn);
+    fail(c, 16, 1);
+    check("suhu sejuk yang wajar tetap mematikan blower", !c.fanOn);
+  }
+
   printf("\n%s\n", failed ? "ADA TES YANG GAGAL" : "Semua tes lulus");
   return failed ? 1 : 0;
 }

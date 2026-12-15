@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDashboardStore } from './state/reducer';
 import styles from './ChartCard.module.css';
@@ -44,6 +44,12 @@ export const ChartCard: React.FC<ChartCardProps> = ({ onOpenReports }) => {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const chartWrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+
+  // Di layar sempit grafik bisa digeser; mulai dari sisi kanan agar data terbaru langsung terlihat
+  useEffect(() => {
+    const wrap = chartWrapRef.current;
+    if (wrap) wrap.scrollLeft = wrap.scrollWidth;
+  }, [timeRange]);
 
   const isTemp = activeTab === 'suhu';
 
