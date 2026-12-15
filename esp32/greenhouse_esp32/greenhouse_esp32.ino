@@ -1,27 +1,48 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
-#include <DHT.h>
+#include <WiFiClientSecure.h>
+#include <Wire.h>
 #include "fallback.h"
+#include "sht30.h"
 // WiFi, alamat server, dan kunci perangkat (lihat secrets.example.h)
 #include "secrets.h"
 
-#define DHTPIN 15
-#define DHTTYPE DHT11
+// Sensor SHT30: VCC -> 3V3, GND -> GND, SDA -> D23, SCL -> D22
+#define SDA_PIN 23
+#define SCL_PIN 22
 
-// Pin relay untuk 4 unit blower (sesuaikan dengan pin yang terpasang di ESP32 Anda)
-#define RELAY_PIN 26
+// Relay 4 blower: IN1 -> D33, IN2 -> D32, IN3 -> D25, IN4 -> D26
+const uint8_t RELAY_PINS[4] = {33, 32, 25, 26};
 // Banyak modul relay aktif saat LOW; ubah ke false jika relay Anda aktif saat HIGH
 #define RELAY_ACTIVE_LOW true
 
-DHT dht(DHTPIN, DHTTYPE);
+// Selang kirim data ke server. Di internet, jangan terlalu rapat: tiap kiriman adalah satu
+// permintaan ke server. Perintah blower dari web juga baru sampai pada kiriman berikutnya.
+const unsigned long SEND_INTERVAL_MS = 10000;
+
 BlowerControl blower;
 
+// Keempat blower selalu menyala dan mati bersama, sama seperti di web
 void setBlowerRelay(bool fanOn) {
-  if (RELAY_ACTIVE_LOW) {
-    digitalWrite(RELAY_PIN, fanOn ? LOW : HIGH);
-  } else {
-    digitalWrite(RELAY_PIN, fanOn ? HIGH : LOW);
-  }
+  bool high = RELAY_ACTIVE_LOW ? !fanOn : fanOn;
+  for (uint8_t pin : RELAY_PINS) digitalWrite(pin, high ? HIGH : LOW);
+}
+
+// Alamat SHT30 bisa 0x44 atau 0x45 tergantung modulnya
+bool readSHT30At(uint8_t addr, float& t, float& h) {
+  Wire.beginTransmission(addr);
+  Wire.write(0x24);
+  Wire.write(0x00);
+  if (Wire.endTransmission() != 0) return false;
+  delay(20);
+  if (Wire.requestFrom(addr, (uint8_t)6) != 6) return false;
+  uint8_t d[6];
+  for (int i = 0; i < 6; i++) d[i] = Wire.read();
+  return sht30Parse(d, t, h);
+}
+
+bool readSensor(float& t, float& h) {
+  return readSHT30At(0x44, t, h) || readSHT30At(0x45, t, h);
 }
 
 // Ambil angka dari respons JSON; NAN jika kuncinya tidak ada
@@ -54,15 +75,15 @@ void connectWiFi() {
 }
 
 void setup() {
+  for (uint8_t pin : RELAY_PINS) pinMode(pin, OUTPUT);
+  setBlowerRelay(false); // Pastikan blower mati saat awal menyala
+
   Serial.begin(115200);
   delay(1000);
 
-  pinMode(RELAY_PIN, OUTPUT);
-  setBlowerRelay(false); // Pastikan blower mati saat awal menyala
-
-  Serial.println("GREENHOUSE ESP32 - DHT11 & BLOWER");
-  dht.begin();
-  delay(2000);
+  Serial.println("GREENHOUSE ESP32 - SHT30 & 4 BLOWER");
+  Wire.begin(SDA_PIN, SCL_PIN);
+  Wire.setClock(50000);
 
   connectWiFi();
 }
@@ -71,11 +92,11 @@ void loop() {
   connectWiFi();
 
   Serial.println("Membaca sensor...");
-  float h = dht.readHumidity();
-  float t = dht.readTemperature();
+  float t = NAN, h = NAN;
+  bool sensorOk = readSensor(t, h);
 
   String jsonBody;
-  if (isnan(h) || isnan(t)) {
+  if (!sensorOk) {
     Serial.println("SENSOR GAGAL DIBACA");
     jsonBody = "{\"sensorOk\":false,\"t\":null,\"h\":null}";
   } else {
@@ -94,7 +115,16 @@ void loop() {
 
   if (WiFi.status() == WL_CONNECTED) {
     HTTPClient http;
-    http.begin(serverUrl);
+    WiFiClient plainClient;
+    WiFiClientSecure secureClient;
+    if (String(serverUrl).startsWith("https")) {
+      // Sambungan terenkripsi, tetapi sertifikat server tidak diperiksa (lihat secrets.example.h)
+      secureClient.setInsecure();
+      http.begin(secureClient, serverUrl);
+    } else {
+      http.begin(plainClient, serverUrl);
+    }
+    http.setTimeout(8000);
     http.addHeader("Content-Type", "application/json");
     http.addHeader("x-device-key", deviceKey);
 
@@ -128,6 +158,7 @@ void loop() {
     }
   }
   setBlowerRelay(blower.fanOn);
+  Serial.println(blower.fanOn ? "Blower: NYALA" : "Blower: MATI");
 
-  delay(2500);
+  delay(SEND_INTERVAL_MS);
 }

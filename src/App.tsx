@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { LoginPage } from './features/auth/LoginPage';
+import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
 import { InvitePage } from './features/auth/InvitePage';
 import { RequireRole } from './features/auth/RequireRole';
 import { Dashboard } from './features/dashboard/Dashboard';
@@ -32,6 +33,9 @@ export const App: React.FC = () => {
         >
           {/* Halaman Login (pertama kali dibuka) */}
           <Route path="/" element={<LoginPage />} />
+
+          {/* Lupa sandi: ubah sandi di laptop server, atau petunjuk di perangkat lain */}
+          <Route path="/lupa-sandi" element={<ForgotPasswordPage />} />
 
           {/* Undangan Pendaftaran Sekali Pakai */}
           <Route path="/undangan/:token" element={<InvitePage />} />

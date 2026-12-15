@@ -1,0 +1,5 @@
+esp32
+server/data
+server/node_modules
+server/telegram-config.json
+*.md

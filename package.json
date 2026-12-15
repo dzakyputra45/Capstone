@@ -9,10 +9,13 @@
     "start": "node server/index.js",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node test-rules.ts && node --test server/reports.test.js server/sensor.test.js",
+    "test": "node test-rules.ts && node --test server/*.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@upstash/redis": "^1.41.1",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5",
@@ -28,5 +31,8 @@
     "oxlint": "^1.90.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.6"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

@@ -3,7 +3,7 @@
 
 // Jumlah kegagalan berturut-turut sebelum ESP32 mengambil alih kontrol blower
 const int FALLBACK_AFTER_FAILURES = 3;
-// DHT11 kadang mengirim 0 saat salah baca; samakan dengan batas di server/sensor.js
+// Sensor kadang mengirim 0 saat salah baca; samakan dengan batas di server/sensor.js
 const float MIN_PLAUSIBLE_TEMP = 5;
 
 // Mengikuti server selama tersambung. Jika server tidak bisa dihubungi,

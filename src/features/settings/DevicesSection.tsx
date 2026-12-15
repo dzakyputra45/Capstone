@@ -60,7 +60,7 @@ export const DevicesSection: React.FC = () => {
       <div>
         <h3 style={{ fontSize: 16, color: 'var(--ink)' }}>Manajemen Perangkat IoT (Owner)</h3>
         <p style={{ fontSize: 13, color: 'var(--mute)' }}>
-          Konfigurasi mikrokontroler ESP32, endpoint REST/WebSocket, dan kunci keamanan perangkat.
+          Konfigurasi mikrokontroler ESP32, endpoint REST, dan kunci keamanan perangkat.
         </p>
       </div>
 

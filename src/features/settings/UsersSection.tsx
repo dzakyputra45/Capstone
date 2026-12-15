@@ -26,6 +26,7 @@ export const UsersSection: React.FC = () => {
   const [inviteRole, setInviteRole] = useState<Role>('operator');
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [tempPass, setTempPass] = useState<{ userId: string; password: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +64,18 @@ export const UsersSection: React.FC = () => {
     try {
       const updated = await api.toggleUserActive(targetUser.id);
       setUsers(updated);
+    } catch (err: any) {
+      setActionError(err.message);
+    }
+  };
+
+  const handleResetPassword = async (targetUser: User) => {
+    if (!window.confirm(`Buat sandi sementara untuk ${targetUser.name}? Sandi lamanya tidak akan berlaku lagi.`)) return;
+    setActionError(null);
+    setTempPass(null);
+    try {
+      const password = await api.createTempPassword(targetUser.id);
+      setTempPass({ userId: targetUser.id, password });
     } catch (err: any) {
       setActionError(err.message);
     }
@@ -203,6 +216,12 @@ export const UsersSection: React.FC = () => {
                 <option value="pengamat">Pengamat</option>
               </select>
 
+              {u.role !== 'owner' && u.isActive && (
+                <button className={styles.resetBtn} onClick={() => handleResetPassword(u)}>
+                  Reset sandi
+                </button>
+              )}
+
               <button
                 className={u.isActive ? styles.deactivateBtn : styles.activateBtn}
                 onClick={() => handleToggleActive(u)}
@@ -210,6 +229,24 @@ export const UsersSection: React.FC = () => {
                 {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
               </button>
             </div>
+
+            {tempPass?.userId === u.id && (
+              <div className={`${styles.inviteResult} ${styles.resetResult}`} role="status">
+                <div className={styles.inviteResultLabel}>✓ Sandi sementara untuk {u.name}</div>
+                <input
+                  className={styles.inviteResultInput}
+                  type="text"
+                  readOnly
+                  aria-label={`Sandi sementara ${u.name}`}
+                  value={tempPass.password}
+                  onClick={(e) => (e.target as HTMLInputElement).select()}
+                />
+                <div className={styles.inviteResultNote}>
+                  Berikan langsung ke {u.name}. Hanya tampil sekali ini. Setelah masuk, minta {u.name} menggantinya di
+                  menu Akun.
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>

@@ -29,3 +29,15 @@ test('satu bacaan wajar mengulang hitungan', () => {
   assert.equal(check(27, 68), 'ok');
   assert.equal(check(0, 0), 'skip');
 });
+
+test('hitungan salah baca bisa dilanjutkan dari data tersimpan', () => {
+  const first = createReadingFilter();
+  first(0, 0);
+  first(0, 0);
+  const saved = first.badCount();
+  assert.equal(saved, 2);
+  const next = createReadingFilter(saved); // permintaan berikutnya, mungkin di instance lain
+  assert.equal(next(0, 0), 'failed');
+  assert.equal(next(28, 70), 'ok');
+  assert.equal(next.badCount(), 0);
+});

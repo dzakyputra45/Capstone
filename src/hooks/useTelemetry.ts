@@ -1,10 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useDashboardStore } from '../features/dashboard/state/reducer';
-import { getAuthToken } from '../lib/api';
+
+// Status dibaca berkala (tidak ada koneksi yang tetap terbuka di Vercel).
+// ESP32 mengirim data tiap ~10 detik, jadi 5 detik sudah cukup segar.
+const STATE_POLL_MS = 5_000;
+// Grafik 1 titik per menit
+const CHART_POLL_MS = 60_000;
 
 export function useTelemetry() {
   const tickSeconds = useDashboardStore((s) => s.tickSeconds);
   const applyServerState = useDashboardStore((s) => s.applyServerState);
+  const setChartHistory = useDashboardStore((s) => s.setChartHistory);
 
   // 1. Timer 1 detik untuk menghitung status waktu & timer internal
   useEffect(() => {
@@ -14,104 +20,56 @@ export function useTelemetry() {
     return () => clearInterval(secTimer);
   }, [tickSeconds]);
 
-  // 2. Koneksi ke Backend: WebSocket Real-Time dengan Pengecekan Anggun
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimeoutRef = useRef<number | null>(null);
-
+  // 2. Ambil status dan grafik dari server selama halaman terlihat
   useEffect(() => {
-    let isMounted = true;
-    let isChecking = false;
+    let cancelled = false;
+    let stateTimer: number | undefined;
+    let chartTimer: number | undefined;
 
-    // Fungsi menghubungkan WebSocket
-    const connectWs = () => {
-      if (!isMounted || wsRef.current) return;
-
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const token = getAuthToken();
-      const wsUrl = `${protocol}//${window.location.host}/ws${token ? `?token=${encodeURIComponent(token)}` : ''}`;
-
-      try {
-        const ws = new WebSocket(wsUrl);
-        wsRef.current = ws;
-
-        ws.onmessage = (event) => {
-          try {
-            const msg = JSON.parse(event.data);
-            if (msg.type === 'state' && msg.data) {
-              applyServerState(msg.data);
-            }
-          } catch {}
-        };
-
-        ws.onclose = () => {
-          wsRef.current = null;
-          // Jadwalkan pengecekan ulang setelah 6 detik jika server terputus
-          if (isMounted && !reconnectTimeoutRef.current) {
-            reconnectTimeoutRef.current = window.setTimeout(checkAndConnect, 6000);
-          }
-        };
-
-        ws.onerror = () => {
-          try {
-            ws.close();
-          } catch {}
-        };
-      } catch {
-        wsRef.current = null;
-        if (isMounted && !reconnectTimeoutRef.current) {
-          reconnectTimeoutRef.current = window.setTimeout(checkAndConnect, 6000);
-        }
-      }
-    };
-
-    // Cek dulu apakah backend aktif sebelum membuka WebSocket
-    const checkAndConnect = async () => {
-      if (!isMounted || isChecking) return;
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-        reconnectTimeoutRef.current = null;
-      }
-
-      isChecking = true;
+    const loadState = async () => {
       try {
         const res = await fetch('/api/state', { cache: 'no-store' });
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted) {
-            applyServerState(data);
-            // Server aktif, sambungkan WebSocket jika belum ada
-            if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-              connectWs();
-            }
-          }
-        }
+        if (res.ok && !cancelled) applyServerState(await res.json());
       } catch {
-        // Backend server belum dinyalakan, coba lagi secara berkala tanpa spam
-      } finally {
-        isChecking = false;
+        // Server belum aktif atau jaringan putus; dicoba lagi pada giliran berikutnya
       }
     };
 
-    // Jalankan pemeriksaan awal
-    checkAndConnect();
-
-    // Polling santai setiap 10 detik sebagai heartbeat/penjaga koneksi
-    const backupInterval = setInterval(() => {
-      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-        checkAndConnect();
+    const loadChart = async () => {
+      try {
+        const res = await fetch('/api/chart', { cache: 'no-store' });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (Array.isArray(data.chartHistory)) setChartHistory(data.chartHistory);
+      } catch {
+        // dicoba lagi pada giliran berikutnya
       }
-    }, 10000);
+    };
+
+    const start = () => {
+      if (stateTimer !== undefined) return;
+      loadState();
+      loadChart();
+      stateTimer = window.setInterval(loadState, STATE_POLL_MS);
+      chartTimer = window.setInterval(loadChart, CHART_POLL_MS);
+    };
+
+    const stop = () => {
+      window.clearInterval(stateTimer);
+      window.clearInterval(chartTimer);
+      stateTimer = undefined;
+      chartTimer = undefined;
+    };
+
+    // Tab yang tersembunyi tidak perlu membebani server
+    const onVisibility = () => (document.hidden ? stop() : start());
+    document.addEventListener('visibilitychange', onVisibility);
+    if (!document.hidden) start();
 
     return () => {
-      isMounted = false;
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-      }
-      clearInterval(backupInterval);
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
-      }
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      stop();
     };
-  }, [applyServerState]);
+  }, [applyServerState, setChartHistory]);
 }

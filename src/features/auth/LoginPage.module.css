@@ -91,6 +91,11 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--gt);
+  text-decoration: none;
+}
+
+.forgotBtn:hover {
+  text-decoration: underline;
 }
 
 .input {
@@ -108,6 +113,47 @@
 .input:focus {
   border-color: var(--gt);
   box-shadow: 0 0 0 3px rgba(49, 130, 206, 0.15);
+}
+
+.passwordWrap {
+  position: relative;
+}
+
+.passwordWrap .input {
+  padding-right: 52px;
+}
+
+/* Edge punya tombol mata bawaan; disembunyikan supaya tidak dobel */
+.passwordWrap .input::-ms-reveal {
+  display: none;
+}
+
+.eyeBtn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  color: var(--mute);
+}
+
+.eyeBtn:hover {
+  color: var(--ink);
+}
+
+.eyeBtn:focus-visible {
+  outline: 2px solid var(--gt);
+  outline-offset: -4px;
+}
+
+.info {
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.6;
 }
 
 .checkboxRow {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSession } from './useSession';
 import { MIN_PASSWORD_LEN, MAX_PASSWORD_LEN } from '../../lib/api';
+import { PasswordInput } from './PasswordInput';
 import styles from './LoginPage.module.css';
 
 export const LoginPage: React.FC = () => {
@@ -75,25 +76,15 @@ export const LoginPage: React.FC = () => {
               <label className={styles.label} htmlFor="password">
                 Sandi
               </label>
-              <button
-                type="button"
-                className={styles.forgotBtn}
-                onClick={() => alert('Untuk mereset sandi, silakan hubungi owner greenhouse.')}
-              >
+              <Link to="/lupa-sandi" state={{ email }} className={styles.forgotBtn}>
                 Lupa sandi?
-              </button>
+              </Link>
             </div>
-            <input
+            <PasswordInput
               id="password"
-              type="password"
-              className={styles.input}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={`${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`}
-              minLength={MIN_PASSWORD_LEN}
-              maxLength={MAX_PASSWORD_LEN}
+              onChange={setPassword}
               autoComplete="current-password"
-              required
             />
           </div>
 

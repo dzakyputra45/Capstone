@@ -1,19 +1,17 @@
 // ============================================================
 // Anggrek Astuti – Backend Server
-// REST API + WebSocket untuk ESP32 Sensor, Blower Control & Auth
+// REST API untuk ESP32 Sensor, Blower Control & Auth
 // ============================================================
 
 import express from 'express';
 import cors from 'cors';
 import crypto from 'crypto';
-import { createServer } from 'http';
-import { WebSocketServer, WebSocket } from 'ws';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
-  loadDb,
-  scheduleSaveDb,
+  coreOf,
+  hydrateDb,
   ensureDailyEntry,
   appendAudit,
   hashPassword,
@@ -23,6 +21,10 @@ import {
   MAX_PASSWORD_LEN,
   BLOWER_TOTAL_KW,
 } from './store.js';
+import { generateTempPassword, isServerComputer } from './account.js';
+import { createStorage } from './storage.js';
+import { clockLabel, zonedParts } from './clock.js';
+import { advanceTimer } from './timer.js';
 import { createReadingFilter } from './sensor.js';
 import { dailyCsv, dailyReport, monthlyCsv, monthlyReport } from './reports.js';
 
@@ -30,46 +32,65 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const TELEGRAM_CONFIG_PATH = path.join(__dirname, 'telegram-config.json');
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
+const DB_PATH = path.join(__dirname, 'data', 'db.json');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
+// Di Vercel, alamat asli pengunjung ada di header X-Forwarded-For
+app.set('trust proxy', Boolean(process.env.VERCEL));
 app.use(cors());
 app.use(express.json());
 
-// ── Persistent Store & In-Memory Live Telemetry ─────────────
-const db = loadDb();
+// ── Data per permintaan ─────────────────────────────────────
+// Di Vercel tidak ada memori yang bertahan antar permintaan, jadi setiap permintaan
+// memuat data dari penyimpanan, memprosesnya, lalu menyimpannya sebelum membalas.
+const db = {};
+const state = {};
+let dirty = false;
+let pendingChartPoints = [];
+let pendingTasks = []; // pengiriman Telegram yang harus selesai sebelum membalas
 
-const state = {
-  temperature: null,
-  humidity: null,
-  sensorOk: false,
-  espOnline: false,
-  lastDataTimestamp: null,
+// Menandai data berubah; penyimpanan dilakukan sekali di akhir permintaan
+function scheduleSaveDb() {
+  dirty = true;
+}
 
-  // Blower & Timer (persisted config, safe OFF on boot)
-  fanOn: false,
-  mode: db.blower.mode || 'auto',
-  timerType: db.blower.timerType || 'once',
-  timerOnHours: db.blower.timerOnHours || 1,
-  timerOffHours: db.blower.timerOffHours || 2,
-  timerSafety: db.blower.timerSafety !== false,
-  timerRunning: false,
-  timerPhase: 'nyala',
-  timerRemainingSeconds: (db.blower.timerOnHours || 1) * 3600,
-  timerTotalSeconds: (db.blower.timerOnHours || 1) * 3600,
-  timerSpeedMultiplier: db.blower.timerSpeedMultiplier === 60 ? 60 : 1,
+// ESP32 mengirim data tiap ~10 detik. Tanpa data selama ini, alat dianggap offline.
+const ESP_TIMEOUT_MS = Number(process.env.ESP_TIMEOUT_MS) || 45_000;
+const CHART_CACHE_MS = 20_000;
+const CHART_MAX_POINTS = 1440;
 
-  // Thresholds (persisted)
-  upperThreshold: db.settings.upperThreshold ?? 30,
-  lowerThreshold: db.settings.lowerThreshold ?? 25,
-  settingsVersion: db.settings.settingsVersion ?? 1,
-  settingsUpdatedBy: db.settings.settingsUpdatedBy || 'Sistem',
-  settingsUpdatedAt: db.settings.settingsUpdatedAt || new Date().toISOString(),
+function buildState(d) {
+  const { settings, blower, live } = d;
+  const onSeconds = Math.round((blower.timerOnHours || 1) * 3600);
+  return {
+    temperature: live.temperature,
+    humidity: live.humidity,
+    sensorOk: live.sensorOk,
+    espOnline: live.espOnline,
+    lastDataTimestamp: live.lastDataTimestamp,
 
-  // Riwayat grafik (persisted hingga 24 jam = 1440 titik 1-menit)
-  chartHistory: Array.isArray(db.chartHistory) ? db.chartHistory : [],
-};
+    fanOn: Boolean(blower.fanOn),
+    mode: blower.mode || 'auto',
+    timerType: blower.timerType || 'once',
+    timerOnHours: blower.timerOnHours || 1,
+    timerOffHours: blower.timerOffHours || 2,
+    timerSafety: blower.timerSafety !== false,
+    timerRunning: Boolean(blower.timerRunning),
+    timerPhase: blower.timerPhase || 'nyala',
+    timerRemainingSeconds: blower.timerRemainingSeconds ?? onSeconds,
+    timerTotalSeconds: blower.timerTotalSeconds ?? onSeconds,
+    timerSpeedMultiplier: blower.timerSpeedMultiplier === 60 ? 60 : 1,
+    timerTickedAt: blower.timerTickedAt || Date.now(),
+
+    upperThreshold: settings.upperThreshold ?? 30,
+    lowerThreshold: settings.lowerThreshold ?? 25,
+    settingsVersion: settings.settingsVersion ?? 1,
+    settingsUpdatedBy: settings.settingsUpdatedBy || 'Sistem',
+    settingsUpdatedAt: settings.settingsUpdatedAt || new Date().toISOString(),
+  };
+}
 
 function syncDbFromState() {
   db.settings = {
@@ -91,9 +112,17 @@ function syncDbFromState() {
     timerRemainingSeconds: state.timerRemainingSeconds,
     timerTotalSeconds: state.timerTotalSeconds,
     timerSpeedMultiplier: state.timerSpeedMultiplier,
+    timerTickedAt: state.timerTickedAt,
   };
-  db.chartHistory = state.chartHistory;
-  scheduleSaveDb(db);
+  db.live = {
+    ...db.live,
+    temperature: state.temperature,
+    humidity: state.humidity,
+    sensorOk: state.sensorOk,
+    espOnline: state.espOnline,
+    lastDataTimestamp: state.lastDataTimestamp,
+  };
+  dirty = true;
 }
 
 function setFanState(nextFanOn) {
@@ -102,7 +131,7 @@ function setFanState(nextFanOn) {
   if (!prev && state.fanOn) {
     const today = ensureDailyEntry(db);
     today.blowerCycles += 1;
-    scheduleSaveDb(db);
+    scheduleSaveDb();
   }
 }
 
@@ -173,24 +202,21 @@ function loadTelegramConfig() {
   };
 }
 
+// Disimpan bersama data lain: file tidak bisa ditulis di Vercel
 function saveTelegramConfig(cfg) {
-  try {
-    const toSave = {
-      botToken: cfg.botToken,
-      botUsername: cfg.botUsername || '',
-      botName: cfg.botName || '',
-      recipients: normalizeRecipients(cfg.recipients),
-      enabled: Boolean(cfg.enabled),
-      preferences: cfg.preferences,
-    };
-    fs.writeFileSync(TELEGRAM_CONFIG_PATH, JSON.stringify(toSave, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('[Telegram] Gagal menyimpan telegram-config.json:', err.message);
-  }
+  db.telegram = {
+    botToken: cfg.botToken,
+    botUsername: cfg.botUsername || '',
+    botName: cfg.botName || '',
+    recipients: normalizeRecipients(cfg.recipients),
+    enabled: Boolean(cfg.enabled),
+    preferences: cfg.preferences,
+  };
+  telegramConfig = db.telegram;
+  scheduleSaveDb();
 }
 
-let telegramConfig = loadTelegramConfig();
-const telegramCooldowns = { tempHigh: 0, sensorOff: 0 };
+let telegramConfig = null; // diisi dari data tersimpan di setiap permintaan
 const TELEGRAM_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 
 async function verifyTelegramBotToken(botToken) {
@@ -275,11 +301,13 @@ function sendTelegramAlert(type, text) {
 
   if (type === 'tempHigh' || type === 'sensorOff') {
     const now = Date.now();
-    if (now - telegramCooldowns[type] < TELEGRAM_ALERT_COOLDOWN_MS) return;
-    telegramCooldowns[type] = now;
+    if (now - (db.telegramCooldowns[type] || 0) < TELEGRAM_ALERT_COOLDOWN_MS) return;
+    db.telegramCooldowns[type] = now;
+    scheduleSaveDb();
   }
 
-  sendTelegramMessage(text).then((r) => {
+  // Harus selesai sebelum membalas: fungsi Vercel dihentikan setelah balasan terkirim
+  pendingTasks.push(sendTelegramMessage(text).then((r) => {
     if (!r.ok) {
       console.warn(`[Telegram] Gagal kirim (${type}): ${r.error}`);
     } else if (r.failed && r.failed.length > 0) {
@@ -289,7 +317,7 @@ function sendTelegramAlert(type, text) {
     } else {
       console.log(`[Telegram] Notifikasi (${type}) terkirim ke ${r.sentCount} akun.`);
     }
-  });
+  }));
 }
 
 // ── Auth & RBAC Helpers ─────────────────────────────────────
@@ -310,13 +338,13 @@ function resolveSession(token) {
   if (!sess) return null;
   if (new Date(sess.expiresAt).getTime() < Date.now()) {
     delete db.sessions[token];
-    scheduleSaveDb(db);
+    scheduleSaveDb();
     return null;
   }
   const user = db.users.find((u) => u.id === sess.userId || u.email === sess.email);
   if (!user || !user.isActive) {
     delete db.sessions[token];
-    scheduleSaveDb(db);
+    scheduleSaveDb();
     return null;
   }
   return { token, sess, user };
@@ -344,9 +372,10 @@ function requireRole(...allowedRoles) {
   };
 }
 
-// ── ESP32 Timeout & Auto/Timer Logic ────────────────────────
-const ESP_TIMEOUT_MS = 25_000;
-let espTimeoutTimer = null;
+// ── Status ESP32, Timer & Blower Otomatis ───────────────────
+function espIsFresh(now = Date.now()) {
+  return Boolean(state.lastDataTimestamp) && now - state.lastDataTimestamp < ESP_TIMEOUT_MS;
+}
 
 function markEspOffline() {
   if (state.espOnline || state.sensorOk) {
@@ -357,18 +386,25 @@ function markEspOffline() {
     setFanState(false);
     state.timerRunning = false;
     syncDbFromState();
-    broadcastState();
-    console.log('[ESP32] Timeout: Status diubah ke OFFLINE & data sensor dikosongkan.');
+    console.log('[ESP32] Tidak ada data: Status diubah ke OFFLINE & data sensor dikosongkan.');
     sendTelegramAlert(
       'espOffline',
-      '🔴 <b>Alat Utama Terputus</b>\nESP32 greenhouse offline atau tidak mengirim data selama 25 detik.'
+      `🔴 <b>Alat Utama Terputus</b>\nESP32 greenhouse offline atau tidak mengirim data lebih dari ${ESP_TIMEOUT_MS / 1000} detik.`
     );
   }
 }
 
-function resetEspTimeout() {
-  if (espTimeoutTimer) clearTimeout(espTimeoutTimer);
-  espTimeoutTimer = setTimeout(markEspOffline, ESP_TIMEOUT_MS);
+// Tidak ada timer yang menunggu: status offline baru diketahui saat ada permintaan berikutnya
+function reconcileEsp() {
+  if ((state.espOnline || state.sensorOk) && !espIsFresh()) markEspOffline();
+}
+
+function tickTimer() {
+  if (!state.timerRunning) return;
+  const hot = state.sensorOk && state.temperature !== null && state.temperature >= state.upperThreshold + 2;
+  const { fanOn } = advanceTimer(state, Date.now(), hot);
+  if (fanOn !== null) setFanState(fanOn);
+  syncDbFromState();
 }
 
 function evaluateAutoBlower() {
@@ -388,65 +424,7 @@ function evaluateAutoBlower() {
   }
 }
 
-// Tick server-side setiap 1 detik: timer mode & statistik runtime blower
-setInterval(() => {
-  let shouldBroadcast = false;
-
-  if (state.espOnline && state.fanOn) {
-    const today = ensureDailyEntry(db);
-    today.blowerOnSeconds += 1;
-    if (today.blowerOnSeconds % 15 === 0) {
-      scheduleSaveDb(db);
-    }
-  }
-
-  if (state.timerRunning && state.mode === 'timer' && state.espOnline) {
-    const step = 1 * state.timerSpeedMultiplier;
-    const nextRemaining = state.timerRemainingSeconds - step;
-    const safetyTriggered =
-      state.timerSafety &&
-      state.sensorOk &&
-      state.temperature !== null &&
-      state.temperature >= state.upperThreshold + 2;
-
-    if (nextRemaining <= 0) {
-      if (state.timerType === 'once') {
-        state.timerRunning = false;
-        state.timerPhase = 'mati';
-        state.timerRemainingSeconds = 0;
-        setFanState(false);
-        syncDbFromState();
-      } else if (state.timerPhase === 'nyala') {
-        const offSec = Math.round(state.timerOffHours * 3600);
-        state.timerPhase = 'mati';
-        state.timerRemainingSeconds = offSec;
-        state.timerTotalSeconds = offSec;
-        setFanState(safetyTriggered);
-        syncDbFromState();
-      } else {
-        const onSec = Math.round(state.timerOnHours * 3600);
-        state.timerPhase = 'nyala';
-        state.timerRemainingSeconds = onSec;
-        state.timerTotalSeconds = onSec;
-        setFanState(true);
-        syncDbFromState();
-      }
-    } else {
-      state.timerRemainingSeconds = nextRemaining;
-      setFanState(state.timerPhase === 'nyala' || safetyTriggered);
-    }
-    shouldBroadcast = true;
-  }
-
-  if (shouldBroadcast) {
-    broadcastState();
-  }
-}, 1000);
-
-// ── WebSocket Server ────────────────────────────────────────
-const httpServer = createServer(app);
-const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
-
+// ── Status untuk Pengunjung ─────────────────────────────────
 // Dikirim juga ke layar tamu tanpa login: jangan masukkan data pengguna di sini
 function getPublicState() {
   const today = ensureDailyEntry(db);
@@ -464,7 +442,6 @@ function getPublicState() {
     lowerThreshold: state.lowerThreshold,
     settingsVersion: state.settingsVersion,
     lastDataTimestamp: state.lastDataTimestamp,
-    chartHistory: state.chartHistory,
     timerType: state.timerType,
     timerOnHours: state.timerOnHours,
     timerOffHours: state.timerOffHours,
@@ -482,41 +459,18 @@ function getPublicState() {
   };
 }
 
-function broadcastState() {
-  const payload = JSON.stringify({ type: 'state', data: getPublicState() });
-  wss.clients.forEach((client) => {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(payload);
-    }
-  });
-}
-
-wss.on('connection', (ws, req) => {
-  try {
-    const reqUrl = new URL(req.url || '/ws', 'http://localhost');
-    const token = reqUrl.searchParams.get('token') || '';
-    const resolved = resolveSession(token);
-    ws.auth = resolved;
-  } catch {
-    ws.auth = null;
+// Status yang ditampilkan: alat yang sudah lama diam dianggap offline walau belum dicatat,
+// dan sisa waktu timer dihitung sampai saat ini.
+function publicStateView() {
+  const view = getPublicState();
+  if ((state.espOnline || state.sensorOk) && !espIsFresh()) {
+    Object.assign(view, { espOnline: false, sensorOk: false, temperature: null, humidity: null, fanOn: false, timerRunning: false });
+  } else if (state.timerRunning && state.mode === 'timer') {
+    const real = Math.min(120, Math.max(0, (Date.now() - state.timerTickedAt) / 1000));
+    view.timerRemainingSeconds = Math.max(0, Math.round(state.timerRemainingSeconds - real * state.timerSpeedMultiplier));
   }
-
-  console.log(`[WS] Web client terhubung (${ws.auth ? ws.auth.user.email : 'anon'})`);
-  ws.send(JSON.stringify({ type: 'state', data: getPublicState() }));
-
-  ws.on('message', (raw) => {
-    try {
-      const msg = JSON.parse(raw.toString());
-      handleWsMessage(ws, msg);
-    } catch {
-      ws.send(JSON.stringify({ type: 'error', message: 'Format pesan JSON tidak valid' }));
-    }
-  });
-
-  ws.on('close', () => {
-    console.log('[WS] Web client terputus');
-  });
-});
+  return view;
+}
 
 function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
   const role = actorUser?.role;
@@ -536,7 +490,6 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     evaluateAutoBlower();
     syncDbFromState();
     appendAudit(db, email, 'BLOWER_MODE', `Mode blower diubah ke ${mode}`, clientIp);
-    broadcastState();
     return { status: 200, body: { ok: true, mode: state.mode, fan: state.fanOn } };
   }
 
@@ -550,7 +503,6 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     setFanState(!state.fanOn);
     syncDbFromState();
     appendAudit(db, email, 'BLOWER_COMMAND', `Blower manual diubah ke ${state.fanOn ? 'ON' : 'OFF'}`, clientIp);
-    broadcastState();
     if (state.fanOn) {
       sendTelegramAlert(
         'fanOn',
@@ -584,7 +536,6 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
       state.timerSpeedMultiplier = timerSpeedMultiplier;
     }
     syncDbFromState();
-    broadcastState();
     return { status: 200, body: { ok: true } };
   }
 
@@ -610,6 +561,7 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     }
     const totalSec = Math.round(state.timerOnHours * 3600);
     state.timerRunning = true;
+    state.timerTickedAt = Date.now();
     state.timerPhase = 'nyala';
     state.timerTotalSeconds = totalSec;
     state.timerRemainingSeconds = totalSec;
@@ -622,7 +574,6 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
       `Timer ${state.timerType} dimulai (${state.timerOnHours} jam nyala)`,
       clientIp
     );
-    broadcastState();
     sendTelegramAlert(
       'fanOn',
       `⏱️ <b>Blower Menyala (Timer)</b>\nTimer ${state.timerType === 'once' ? 'Sekali' : 'Berulang'} dijalankan selama ${state.timerOnHours} jam oleh <b>${actorUser.name}</b>.`
@@ -639,7 +590,6 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     setFanState(false);
     syncDbFromState();
     appendAudit(db, email, 'BLOWER_TIMER_STOP', 'Timer blower dihentikan oleh pengguna', clientIp);
-    broadcastState();
     return { status: 200, body: { ok: true, fan: state.fanOn, timerRunning: false } };
   }
 
@@ -671,7 +621,6 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
       `Ambang diubah: Nyala ${upper}°C, Mati ${lower}°C (v${state.settingsVersion})`,
       clientIp
     );
-    broadcastState();
     return {
       status: 200,
       body: {
@@ -688,35 +637,134 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
   return { status: 400, error: 'Action tidak dikenali' };
 }
 
-function handleWsMessage(ws, msg) {
-  if (msg.type === 'get_state') {
-    ws.send(JSON.stringify({ type: 'state', data: getPublicState() }));
-    return;
-  }
+// ── Pemuatan & penyimpanan data per permintaan ──────────────
+let storage = null;
+let storageError = null;
+const storageReady = createStorage(DB_PATH)
+  .then((s) => {
+    storage = s;
+  })
+  .catch((err) => {
+    storageError = err;
+    console.error('[Data]', err.message);
+  });
 
-  if (msg.type === 'auth' && typeof msg.token === 'string') {
-    ws.auth = resolveSession(msg.token);
-    ws.send(JSON.stringify({ type: 'ack', action: 'auth', ok: Boolean(ws.auth) }));
-    return;
-  }
+const chartCache = { at: 0, data: [] };
+const withTimeout = (promise, ms) => Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))]);
 
-  if (!ws.auth) {
-    ws.send(JSON.stringify({ type: 'error', message: 'Sesi tidak valid. Autentikasi WebSocket diperlukan.' }));
-    return;
+async function hydrate() {
+  const core = await storage.loadCore();
+  const fresh = hydrateDb(core);
+  for (const key of Object.keys(db)) delete db[key];
+  Object.assign(db, fresh);
+  Object.assign(state, buildState(db));
+  dirty = !core;
+  pendingChartPoints = [];
+  pendingTasks = [];
+  if (!db.telegram) {
+    db.telegram = loadTelegramConfig(); // sekali saja: dari file lama atau environment variable
+    dirty = true;
   }
-
-  if (['set_mode', 'toggle_fan', 'save_settings', 'start_timer', 'stop_timer', 'set_timer_config'].includes(msg.type)) {
-    const result = executeCommand(msg.type, msg, ws.auth.user, 'WebSocket');
-    if (result.status !== 200) {
-      ws.send(JSON.stringify({ type: 'error', message: result.error }));
-    } else {
-      ws.send(JSON.stringify({ type: 'ack', action: msg.type, ...result.body }));
-    }
-    return;
-  }
-
-  ws.send(JSON.stringify({ type: 'error', message: `Tipe pesan tidak dikenali: ${msg.type}` }));
+  telegramConfig = db.telegram;
 }
+
+async function persist() {
+  const writes = [];
+  const hadAudit = db.pendingAudit.length > 0;
+  if (hadAudit) {
+    writes.push(storage.pushAudit(db.pendingAudit));
+    db.pendingAudit = [];
+  }
+  if (pendingChartPoints.length > 0) {
+    const points = pendingChartPoints;
+    writes.push(
+      (async () => {
+        for (const point of points) await storage.pushChart(point);
+        if (chartCache.at > 0) chartCache.data = [...chartCache.data, ...points].slice(-CHART_MAX_POINTS);
+      })()
+    );
+  }
+  // Setiap tindakan yang dicatat di log audit mengubah data; jangan bergantung pada tiap handler untuk menandainya
+  if (dirty || hadAudit) writes.push(storage.saveCore(coreOf(db)));
+  await Promise.all(writes);
+  await withTimeout(Promise.allSettled(pendingTasks), 6000);
+}
+
+// write = true: antre dengan kunci penuh dan simpan perubahan sebelum membalas.
+// write = false: hanya membaca, tidak menyimpan apa pun.
+function guardData({ write }) {
+  return async (_req, res, next) => {
+    await storageReady;
+    if (storageError) return res.status(503).json({ error: storageError.message });
+
+    let release;
+    try {
+      release = await storage.lock({ local: !write });
+    } catch (err) {
+      return res.status(503).json({ error: err.message });
+    }
+
+    try {
+      await hydrate();
+      if (write) reconcileEsp();
+    } catch (err) {
+      await release();
+      console.error('[Data] Gagal memuat:', err.message);
+      return res.status(503).json({ error: err.message });
+    }
+
+    let finishing = null;
+    const finish = (save) =>
+      (finishing ??= (async () => {
+        try {
+          if (write && save) await persist();
+          return null;
+        } catch (err) {
+          console.error('[Data] Gagal menyimpan:', err.message);
+          return err;
+        } finally {
+          await release();
+        }
+      })());
+
+    // Balasan baru dikirim setelah data tersimpan; kalau gagal, pengguna diberi tahu
+    const end = res.end.bind(res);
+    res.end = (...args) => {
+      finish(res.statusCode < 500).then((err) => {
+        if (err) {
+          res.statusCode = 500;
+          res.removeHeader('Content-Length');
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          end(JSON.stringify({ error: 'Gagal menyimpan data. Coba lagi.' }));
+        } else {
+          end(...args);
+        }
+      });
+      return res;
+    };
+    res.on('close', () => finish(false));
+    next();
+  };
+}
+
+// Dibaca terus-menerus oleh dashboard dan layar tamu
+app.get('/api/state', guardData({ write: false }), (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(publicStateView());
+});
+
+app.get('/api/chart', async (_req, res) => {
+  await storageReady;
+  if (storageError) return res.status(503).json({ error: storageError.message });
+  if (Date.now() - chartCache.at > CHART_CACHE_MS) {
+    chartCache.data = await storage.loadChart();
+    chartCache.at = Date.now();
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ chartHistory: chartCache.data });
+});
+
+app.use('/api', guardData({ write: true }));
 
 // ── REST API: Auth, Users, Invites, Audit, Devices ──────────
 
@@ -742,7 +790,7 @@ app.post('/api/auth/login', (req, res) => {
     const nextCount = (failed.count || 0) + 1;
     const lockUntil = nextCount >= 5 ? now + 15 * 60 * 1000 : 0;
     db.failedLogins[normalized] = { count: nextCount, lockUntil };
-    scheduleSaveDb(db);
+    scheduleSaveDb();
     return res.status(401).json({ error: 'Email atau sandi salah' });
   }
 
@@ -762,7 +810,7 @@ app.post('/api/auth/login', (req, res) => {
   };
 
   appendAudit(db, user.email, 'LOGIN', 'Berhasil login ke aplikasi web', req.ip);
-  scheduleSaveDb(db);
+  scheduleSaveDb();
 
   res.json({
     token,
@@ -783,7 +831,7 @@ app.post('/api/auth/logout', requireAuth, (req, res) => {
   const { token, user } = req.auth;
   delete db.sessions[token];
   appendAudit(db, user.email, 'LOGOUT', 'Keluar dari sesi', req.ip);
-  scheduleSaveDb(db);
+  scheduleSaveDb();
   res.json({ ok: true });
 });
 
@@ -801,8 +849,59 @@ app.post('/api/auth/change-password', requireAuth, (req, res) => {
 
   user.passwordHash = hashPassword(nextPass);
   appendAudit(db, user.email, 'PASSWORD_CHANGE', 'Sandi akun berhasil diperbarui', req.ip);
-  scheduleSaveDb(db);
+  scheduleSaveDb();
   res.json({ ok: true, message: 'Sandi berhasil diubah.' });
+});
+
+function setPassword(user, plain) {
+  user.passwordHash = hashPassword(plain);
+  delete db.failedLogins[user.email];
+  for (const [tok, sess] of Object.entries(db.sessions)) {
+    if (sess.userId === user.id) delete db.sessions[tok];
+  }
+}
+
+// Lupa sandi tanpa kode. Boleh dari laptop server, atau dari mana saja dengan menyebutkan
+// RESET_KEY: kata sandi rahasia yang hanya diketahui pemilik proyek Vercel.
+const RESET_KEY = (process.env.RESET_KEY || '').length >= 16 ? process.env.RESET_KEY : '';
+if (process.env.RESET_KEY && !RESET_KEY) console.warn('[Auth] RESET_KEY diabaikan karena kurang dari 16 karakter');
+const digest = (value) => crypto.createHash('sha256').update(String(value)).digest();
+
+app.get('/api/auth/reset-password', (req, res) => {
+  res.json({ allowed: isServerComputer(req), needsKey: Boolean(RESET_KEY) });
+});
+
+app.post('/api/auth/reset-password', (req, res) => {
+  if (!isServerComputer(req)) {
+    if (!RESET_KEY) {
+      return res.status(403).json({ error: 'Sandi hanya bisa diubah dari laptop server. Pegawai: minta owner membuat sandi sementara.' });
+    }
+    const now = Date.now();
+    const guard = db.failedLogins.__reset_key || { count: 0, lockUntil: 0 };
+    if (guard.lockUntil > now) {
+      return res.status(429).json({ error: `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil((guard.lockUntil - now) / 60000)} menit.` });
+    }
+    if (!crypto.timingSafeEqual(digest(req.body?.resetKey ?? ''), digest(RESET_KEY))) {
+      const count = guard.count + 1;
+      db.failedLogins.__reset_key = { count, lockUntil: count >= 5 ? now + 15 * 60 * 1000 : 0 };
+      scheduleSaveDb();
+      return res.status(403).json({ error: 'Kunci reset salah' });
+    }
+    delete db.failedLogins.__reset_key;
+  }
+
+  const nextPass = String(req.body?.newPass || '');
+  if (nextPass.length < MIN_PASSWORD_LEN || nextPass.length > MAX_PASSWORD_LEN) {
+    return res.status(400).json({ error: `Sandi baru harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter` });
+  }
+  const email = String(req.body?.email || '').toLowerCase().trim();
+  const user = db.users.find((u) => u.email === email && u.isActive);
+  if (!user) {
+    return res.status(404).json({ error: 'Email tidak ditemukan atau akunnya nonaktif' });
+  }
+  setPassword(user, nextPass);
+  appendAudit(db, user.email, 'PASSWORD_RESET', 'Sandi diganti lewat lupa sandi; semua sesi dikeluarkan', req.ip);
+  res.json({ ok: true });
 });
 
 app.post('/api/auth/revoke-others', requireAuth, (req, res) => {
@@ -815,7 +914,7 @@ app.post('/api/auth/revoke-others', requireAuth, (req, res) => {
     }
   }
   appendAudit(db, user.email, 'REVOKE_SESSIONS', `Mencabut ${revokedCount} sesi di perangkat lain`, req.ip);
-  scheduleSaveDb(db);
+  scheduleSaveDb();
   res.json({ ok: true, revokedCount });
 });
 
@@ -851,7 +950,7 @@ app.post('/api/users/invite', requireAuth, requireRole('owner'), (req, res) => {
   };
 
   appendAudit(db, req.auth.user.email, 'INVITE_USER', `Undangan dibuat untuk ${cleanEmail} sebagai ${role}`, req.ip);
-  scheduleSaveDb(db);
+  scheduleSaveDb();
 
   res.json({ ok: true, token, path: `/undangan/${token}` });
 });
@@ -909,7 +1008,7 @@ app.post('/api/invites/:token/accept', (req, res) => {
   inv.usedAt = new Date().toISOString();
 
   appendAudit(db, inv.email, 'INVITE_ACCEPTED', `Akun dibuat via undangan dengan peran ${inv.role}`, req.ip);
-  scheduleSaveDb(db);
+  scheduleSaveDb();
 
   res.json({ ok: true, user: sanitizeUser(newUser) });
 });
@@ -932,8 +1031,23 @@ app.patch('/api/users/:id/toggle', requireAuth, requireRole('owner'), (req, res)
     }
   }
   appendAudit(db, req.auth.user.email, target.isActive ? 'ENABLE_USER' : 'DISABLE_USER', `Status ${target.email} diubah`, req.ip);
-  scheduleSaveDb(db);
+  scheduleSaveDb();
   res.json({ users: db.users.map(sanitizeUser) });
+});
+
+// Pegawai lupa sandi: owner membuatkan sandi sementara, hanya tampil sekali.
+app.post('/api/users/:id/reset-password', requireAuth, requireRole('owner'), (req, res) => {
+  const target = db.users.find((u) => u.id === req.params.id);
+  if (!target) {
+    return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
+  }
+  if (target.role === 'owner') {
+    return res.status(403).json({ error: 'Sandi owner hanya bisa diganti dari akunnya sendiri atau dari laptop server' });
+  }
+  const password = generateTempPassword();
+  setPassword(target, password);
+  appendAudit(db, req.auth.user.email, 'PASSWORD_RESET', `Sandi sementara dibuat untuk ${target.email}`, req.ip);
+  res.json({ password });
 });
 
 app.patch('/api/users/:id/role', requireAuth, requireRole('owner'), (req, res) => {
@@ -953,13 +1067,13 @@ app.patch('/api/users/:id/role', requireAuth, requireRole('owner'), (req, res) =
   }
   target.role = role;
   appendAudit(db, req.auth.user.email, 'CHANGE_ROLE', `Peran ${target.email} diubah ke ${role}`, req.ip);
-  scheduleSaveDb(db);
+  scheduleSaveDb();
   res.json({ users: db.users.map(sanitizeUser) });
 });
 
 // Audit Log & Devices (Owner)
-app.get('/api/audit', requireAuth, requireRole('owner'), (_req, res) => {
-  res.json({ logs: db.auditLog });
+app.get('/api/audit', requireAuth, requireRole('owner'), async (_req, res) => {
+  res.json({ logs: [...db.pendingAudit, ...(await storage.loadAudit())] });
 });
 
 app.get('/api/devices', requireAuth, requireRole('owner'), (_req, res) => {
@@ -976,7 +1090,7 @@ app.get('/api/devices', requireAuth, requireRole('owner'), (_req, res) => {
 app.post('/api/devices/rotate-key', requireAuth, requireRole('owner'), (req, res) => {
   db.device.deviceKey = 'sec_esp32_' + crypto.randomBytes(6).toString('hex');
   appendAudit(db, req.auth.user.email, 'ROTATE_DEVICE_KEY', 'Kunci rahasia ESP32 diputar', req.ip);
-  scheduleSaveDb(db);
+  scheduleSaveDb();
   res.json({ ok: true, deviceKey: db.device.deviceKey });
 });
 
@@ -990,7 +1104,7 @@ app.patch('/api/devices/security', requireAuth, requireRole('owner'), (req, res)
     `Validasi x-device-key ESP32 diubah ke ${db.device.requireDeviceKey ? 'WAJIB' : 'OPSIONAL'}`,
     req.ip
   );
-  scheduleSaveDb(db);
+  scheduleSaveDb();
   res.json({ ok: true, requireDeviceKey: db.device.requireDeviceKey });
 });
 
@@ -1006,8 +1120,6 @@ function checkDeviceKeyIfRequired(req, res) {
   return true;
 }
 
-const checkReading = createReadingFilter();
-
 function handleSensorError(res) {
   state.espOnline = true;
   state.sensorOk = false;
@@ -1015,12 +1127,10 @@ function handleSensorError(res) {
   state.humidity = null;
   state.lastDataTimestamp = Date.now();
   db.device.lastSeen = new Date().toISOString();
-  resetEspTimeout();
-  scheduleSaveDb(db);
-  broadcastState();
+  syncDbFromState();
   sendTelegramAlert(
     'sensorOff',
-    '⚠️ <b>Sensor DHT11 Tidak Terbaca</b>\nESP32 terhubung, namun pembacaan sensor gagal.'
+    '⚠️ <b>Sensor Suhu Tidak Terbaca</b>\nESP32 terhubung, namun pembacaan sensor gagal.'
   );
   return res.json({
     ok: true,
@@ -1032,6 +1142,7 @@ function handleSensorError(res) {
 
 app.post('/api/telemetry', (req, res) => {
   if (!checkDeviceKeyIfRequired(req, res)) return;
+  tickTimer();
 
   const body = req.body || {};
   const rawT = body.t ?? body.temperature ?? body.temp;
@@ -1054,11 +1165,17 @@ app.post('/api/telemetry', (req, res) => {
     return res.status(400).json({ error: 'Nilai di luar rentang wajar (t: -20..70, h: 0..100)' });
   }
 
-  const reading = checkReading(t, h);
+  const filter = createReadingFilter(db.live.badReadings || 0);
+  const reading = filter(t, h);
+  db.live.badReadings = filter.badCount();
+  scheduleSaveDb();
   if (reading !== 'ok') {
     console.warn(`[ESP32] Salah baca diabaikan -> Suhu: ${t}°C, Kelembapan: ${h}%`);
     if (reading === 'failed') return handleSensorError(res);
-    if (state.espOnline) resetEspTimeout();
+    if (state.espOnline) {
+      state.lastDataTimestamp = Date.now();
+      syncDbFromState();
+    }
     // Tetap 200 agar ESP32 tidak mengira server terputus
     return res.json({
       ok: true,
@@ -1071,6 +1188,7 @@ app.post('/api/telemetry', (req, res) => {
   }
 
   const wasOffline = !state.espOnline;
+  const prevSeenAt = state.lastDataTimestamp;
   state.temperature = Math.round(t * 10) / 10;
   state.humidity = Math.round(h * 10) / 10;
   state.sensorOk = true;
@@ -1080,6 +1198,10 @@ app.post('/api/telemetry', (req, res) => {
 
   // Agregasi data harian riil
   const today = ensureDailyEntry(db);
+  // Lama blower menyala dihitung dari selang antar data (maksimal 30 detik per data)
+  if (!wasOffline && state.fanOn && prevSeenAt) {
+    today.blowerOnSeconds += Math.round(Math.min(30, (state.lastDataTimestamp - prevSeenAt) / 1000));
+  }
   today.sumTemp += state.temperature;
   today.sumHum += state.humidity;
   today.count += 1;
@@ -1106,28 +1228,15 @@ app.post('/api/telemetry', (req, res) => {
     );
   }
 
-  // Rekam riwayat grafik hingga 24 jam (maks 1440 titik 1-menit)
-  const now = new Date();
-  const ts = now.getTime();
-  const label = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-  const lastPoint = state.chartHistory[state.chartHistory.length - 1];
-
-  if (!lastPoint || lastPoint.label !== label || state.chartHistory.length < 5) {
-    state.chartHistory.push({ ts, t: state.temperature, h: state.humidity, label });
-    const cutoff = ts - 24 * 60 * 60 * 1000;
-    while (state.chartHistory.length > 1440 || (state.chartHistory[0]?.ts && state.chartHistory[0].ts < cutoff)) {
-      state.chartHistory.shift();
-    }
-  } else {
-    // Perbarui titik menit berjalan dengan pembacaan terbaru
-    lastPoint.ts = ts;
-    lastPoint.t = state.temperature;
-    lastPoint.h = state.humidity;
+  // Satu titik grafik per menit; titik disimpan di akhir permintaan
+  const ts = state.lastDataTimestamp;
+  const minute = Math.floor(ts / 60_000);
+  if (db.live.lastChartMinute !== minute) {
+    db.live.lastChartMinute = minute;
+    pendingChartPoints.push({ ts, t: state.temperature, h: state.humidity, label: clockLabel(new Date(ts)) });
   }
 
-  resetEspTimeout();
   syncDbFromState();
-  broadcastState();
 
   res.json({
     ok: true,
@@ -1142,16 +1251,15 @@ app.post('/api/telemetry', (req, res) => {
 
 app.post('/api/heartbeat', (req, res) => {
   if (!checkDeviceKeyIfRequired(req, res)) return;
+  tickTimer();
 
   const wasOffline = !state.espOnline;
   state.espOnline = true;
   state.lastDataTimestamp = Date.now();
   db.device.lastSeen = new Date().toISOString();
-  resetEspTimeout();
-  scheduleSaveDb(db);
+  syncDbFromState();
 
   if (wasOffline) {
-    broadcastState();
     console.log('[ESP32] Online kembali melalui heartbeat');
   }
 
@@ -1162,10 +1270,6 @@ app.post('/api/heartbeat', (req, res) => {
     upperThreshold: state.upperThreshold,
     lowerThreshold: state.lowerThreshold,
   });
-});
-
-app.get('/api/state', (_req, res) => {
-  res.json(getPublicState());
 });
 
 app.get('/api/settings', requireAuth, (_req, res) => {
@@ -1189,10 +1293,10 @@ app.post('/api/command', requireAuth, (req, res) => {
 
 // ── Laporan Rekapitulasi Suhu Bulanan & Tahunan ─────────────
 function readReportQuery(query) {
-  const now = new Date();
+  const now = zonedParts();
   return {
-    year: parseInt(query.year, 10) || now.getFullYear(),
-    month: parseInt(query.month, 10) || now.getMonth() + 1,
+    year: parseInt(query.year, 10) || now.year,
+    month: parseInt(query.month, 10) || now.month,
     source: query.source === 'estimate' ? 'estimate' : 'sensor',
   };
 }
@@ -1317,6 +1421,16 @@ app.post('/api/telegram/test', requireAuth, requireRole('owner'), async (_req, r
   res.json({ ok: true, message: msg, sentCount: result.sentCount, total: result.total, failed: result.failed });
 });
 
+// Dipanggil terjadwal oleh Vercel (lihat vercel.json) agar alat yang offline tetap dilaporkan
+// walau tidak ada yang membuka dashboard.
+app.get('/api/cron/check-esp', (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+    return res.status(401).json({ error: 'Tidak diizinkan' });
+  }
+  res.json({ ok: true, espOnline: state.espOnline });
+});
+
 // ── Serve Static Production Build (jika dist/ tersedia) ─────
 if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
   app.use(express.static(DIST_DIR));
@@ -1329,13 +1443,17 @@ if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
 }
 
 // ── Jalankan Server ─────────────────────────────────────────
-httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n======================================================`);
-  console.log(`🌿 Anggrek Astuti Backend Server Siap`);
-  console.log(`   Port Server : ${PORT}`);
-  console.log(`   REST API    : http://localhost:${PORT}/api/state`);
-  console.log(`   WebSocket   : ws://localhost:${PORT}/ws`);
-  console.log(`   Endpoint ESP32: POST http://<IP_KOMPUTER>:${PORT}/api/telemetry`);
-  console.log(`   Format Body : { "t": 28.5, "h": 65.0 }`);
-  console.log(`======================================================\n`);
-});
+// Di Vercel, aplikasi ini dijalankan lewat api/index.js dan tidak perlu mendengarkan port
+if (!process.env.VERCEL) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`\n======================================================`);
+    console.log(`🌿 Anggrek Astuti Backend Server Siap`);
+    console.log(`   Port Server : ${PORT}`);
+    console.log(`   REST API    : http://localhost:${PORT}/api/state`);
+    console.log(`   Endpoint ESP32: POST http://<IP_KOMPUTER>:${PORT}/api/telemetry`);
+    console.log(`   Format Body : { "t": 28.5, "h": 65.0 }`);
+    console.log(`======================================================\n`);
+  });
+}
+
+export default app;

@@ -171,6 +171,21 @@ export const api = {
     await parseJsonOrThrow(res, 'Gagal mengubah sandi');
   },
 
+  /** Di laptop server sandi bisa diganti langsung; dari tempat lain perlu kunci reset (RESET_KEY). */
+  async getResetAccess(): Promise<{ allowed: boolean; needsKey: boolean }> {
+    const res = await fetch('/api/auth/reset-password', { cache: 'no-store' });
+    return parseJsonOrThrow(res, 'Gagal menghubungi server');
+  },
+
+  async resetPassword(email: string, newPass: string, resetKey?: string): Promise<void> {
+    const res = await fetch('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, newPass, resetKey }),
+    });
+    await parseJsonOrThrow(res, 'Gagal mengubah sandi');
+  },
+
   async revokeOtherSessions(): Promise<{ revokedCount: number }> {
     const res = await authFetch('/api/auth/revoke-others', { method: 'POST' });
     return parseJsonOrThrow(res, 'Gagal mencabut sesi perangkat lain');
@@ -212,6 +227,12 @@ export const api = {
     });
     const data = await parseJsonOrThrow<{ user: User }>(res, 'Gagal mengaktifkan akun');
     return data.user;
+  },
+
+  async createTempPassword(userId: string): Promise<string> {
+    const res = await authFetch(`/api/users/${encodeURIComponent(userId)}/reset-password`, { method: 'POST' });
+    const data = await parseJsonOrThrow<{ password: string }>(res, 'Gagal membuat sandi sementara');
+    return data.password;
   },
 
   async toggleUserActive(userId: string): Promise<User[]> {

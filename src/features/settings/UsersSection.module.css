@@ -111,6 +111,7 @@
   .userActions {
     width: 100%;
     justify-content: flex-end;
+    flex-wrap: wrap;
   }
   .inviteToggleBtn {
     width: 100%;
@@ -229,6 +230,26 @@
 .inviteResultNote {
   font-size: 11.5px;
   color: var(--mute);
+}
+
+.resetResult {
+  flex-basis: 100%;
+  width: 100%;
+}
+
+.resetBtn {
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background-color: var(--card);
+  color: var(--gt);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.resetBtn:hover {
+  border-color: var(--gt);
 }
 
 /* ── Users List ────────────────────────────── */

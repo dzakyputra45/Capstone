@@ -10,18 +10,11 @@ export default defineConfig({
       '/api': {
         target: 'http://127.0.0.1:3001',
         changeOrigin: true,
+        // Server perlu tahu permintaan lewat proxy (lihat isServerComputer di server/account.js)
+        xfwd: true,
         configure: (proxy) => {
           proxy.on('error', (_err, _req, _res) => {
             // Redam pesan error jika backend server belum dinyalakan
-          });
-        },
-      },
-      '/ws': {
-        target: 'ws://127.0.0.1:3001',
-        ws: true,
-        configure: (proxy) => {
-          proxy.on('error', (_err, _req, _res) => {
-            // Redam pesan error proxy ws jika backend server belum aktif
           });
         },
       },

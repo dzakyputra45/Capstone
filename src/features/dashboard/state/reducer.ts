@@ -120,6 +120,7 @@ export interface DashboardState {
 
   // Real-time backend sync
   applyServerState: (data: any) => void;
+  setChartHistory: (points: ChartPoint[]) => void;
 
   // Heartbeat internal ticks
   tickSeconds: () => void;
@@ -229,6 +230,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 
     set(updates);
   },
+
+  // Grafik diambil terpisah dari status karena ukurannya besar dan jarang berubah
+  setChartHistory: (points) => set({ chartHistory: points }),
 
   setMode: (newMode: BlowerMode) => {
     set({
