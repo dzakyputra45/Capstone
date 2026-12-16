@@ -101,7 +101,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <img src="/logo.png" alt="Anggrek Astuti" className={styles.brandLogo} />
               <div className={styles.brandText}>
                 <span className={styles.brandTitle}>Anggrek Astuti</span>
-                <span className={styles.brandSub}>Greenhouse A • IoT System</span>
+                <span className={styles.brandSub}>Greenhouse  • IoT System</span>
               </div>
             </div>
 

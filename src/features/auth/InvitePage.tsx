@@ -45,6 +45,7 @@ export const InvitePage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!invite || !token) return;
+    setErrorMsg(null);
 
     if (password.length < MIN_PASSWORD_LEN || password.length > MAX_PASSWORD_LEN) {
       setErrorMsg(`Sandi harus memiliki panjang ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter.`);
@@ -79,7 +80,7 @@ export const InvitePage: React.FC = () => {
 
         {loadingInvite ? (
           <div className={styles.inviteInfo}>Memeriksa tautan undangan...</div>
-        ) : errorMsg ? (
+        ) : !invite ? (
           <div className={styles.errorBox}>
             <p>{errorMsg}</p>
             <button className={styles.linkBtn} onClick={() => navigate('/')}>
@@ -90,7 +91,7 @@ export const InvitePage: React.FC = () => {
           <div className={styles.successBox}>
             <p className={styles.successTitle}>Akun Berhasil Dibuat!</p>
             <p className={styles.successSub}>
-              Silakan login menggunakan username <strong>{invite?.username}</strong> dan sandi yang baru Anda buat.
+              Silakan login menggunakan username <strong>{invite.username}</strong> dan sandi yang baru Anda buat.
             </p>
             <button className={styles.submitBtn} onClick={() => navigate('/')}>
               Ke Halaman Login
@@ -99,9 +100,9 @@ export const InvitePage: React.FC = () => {
         ) : (
           <form onSubmit={handleSubmit} className={styles.form}>
             <div className={styles.inviteInfo}>
-              <div>Nama: <strong>{invite?.name}</strong></div>
-              <div>Username: <strong>{invite?.username}</strong></div>
-              <div>Peran: <strong className={styles.roleTag}>{invite?.role.toUpperCase()}</strong></div>
+              <div>Nama: <strong>{invite.name}</strong></div>
+              <div>Username: <strong>{invite.username}</strong></div>
+              <div>Peran: <strong className={styles.roleTag}>{invite.role.toUpperCase()}</strong></div>
             </div>
 
             <div className={styles.field}>
@@ -113,6 +114,12 @@ export const InvitePage: React.FC = () => {
               <label className={styles.label} htmlFor="invite-confirm">Konfirmasi Sandi</label>
               <PasswordInput id="invite-confirm" value={confirmPassword} onChange={setConfirmPassword} autoComplete="new-password" placeholder="Ulangi sandi baru" />
             </div>
+
+            {errorMsg && (
+              <div className={styles.errorBox} role="alert">
+                {errorMsg}
+              </div>
+            )}
 
             <button type="submit" className={styles.submitBtn} disabled={submitting}>
               {submitting ? 'Mengaktifkan...' : 'Aktifkan Akun & Selesai'}

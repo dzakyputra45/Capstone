@@ -23,7 +23,7 @@ import styles from './Dashboard.module.css';
 
 /* Dynamic page title lookup */
 const PAGE_TITLES: Record<SidebarTab, string> = {
-  monitoring: 'Monitoring Greenhouse A',
+  monitoring: 'Monitoring Greenhouse Maguwo',
   reports: 'Laporan & Rekap Suhu',
   account: 'Akun & Keamanan',
   notifications: 'Notifikasi Pribadi',
