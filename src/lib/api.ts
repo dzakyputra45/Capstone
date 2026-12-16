@@ -3,7 +3,7 @@ import type { Role, BlowerMode } from './schemas';
 export interface User {
   id: string;
   name: string;
-  email: string;
+  username: string;
   role: Role;
   isActive: boolean;
   createdAt: string;
@@ -48,7 +48,7 @@ export interface ServerSettings {
 
 export interface InviteInfo {
   name: string;
-  email: string;
+  username: string;
   role: Role;
   createdAt: number;
 }
@@ -102,13 +102,13 @@ async function parseJsonOrThrow<T>(res: Response, fallbackMsg: string): Promise<
 
 export const api = {
   // Auth
-  async login(email: string, pass: string, keepLoggedIn = true): Promise<Session> {
+  async login(username: string, pass: string, keepLoggedIn = true): Promise<Session> {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password: pass, keepLoggedIn }),
+      body: JSON.stringify({ username, password: pass, keepLoggedIn }),
     });
-    const session = await parseJsonOrThrow<Session>(res, 'Email atau sandi salah');
+    const session = await parseJsonOrThrow<Session>(res, 'Username atau sandi salah');
     localStorage.setItem(STORAGE_SESSION, JSON.stringify(session));
     notifySessionChange();
     return session;
@@ -177,11 +177,11 @@ export const api = {
     return parseJsonOrThrow(res, 'Gagal menghubungi server');
   },
 
-  async resetPassword(email: string, newPass: string, resetKey?: string): Promise<void> {
+  async resetPassword(username: string, newPass: string, resetKey?: string): Promise<void> {
     const res = await fetch('/api/auth/reset-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, newPass, resetKey }),
+      body: JSON.stringify({ username, newPass, resetKey }),
     });
     await parseJsonOrThrow(res, 'Gagal mengubah sandi');
   },
@@ -204,11 +204,11 @@ export const api = {
     return data.users;
   },
 
-  async inviteUser(name: string, email: string, role: Role): Promise<string> {
+  async inviteUser(name: string, username: string, role: Role): Promise<string> {
     const res = await authFetch('/api/users/invite', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, role }),
+      body: JSON.stringify({ name, username, role }),
     });
     const data = await parseJsonOrThrow<{ path: string }>(res, 'Gagal membuat undangan');
     return `${window.location.origin}${data.path}`;

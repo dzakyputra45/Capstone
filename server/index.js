@@ -21,7 +21,7 @@ import {
   MAX_PASSWORD_LEN,
   BLOWER_TOTAL_KW,
 } from './store.js';
-import { generateTempPassword, isServerComputer } from './account.js';
+import { cleanUsername, generateTempPassword, isServerComputer, isValidUsername, USERNAME_RULE } from './account.js';
 import { createStorage } from './storage.js';
 import { clockLabel, zonedParts } from './clock.js';
 import { advanceTimer } from './timer.js';
@@ -342,7 +342,7 @@ function resolveSession(token) {
     scheduleSaveDb();
     return null;
   }
-  const user = db.users.find((u) => u.id === sess.userId || u.email === sess.email);
+  const user = db.users.find((u) => u.id === sess.userId);
   if (!user || !user.isActive) {
     delete db.sessions[token];
     scheduleSaveDb();
@@ -475,7 +475,7 @@ function publicStateView() {
 
 function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
   const role = actorUser?.role;
-  const email = actorUser?.email || 'Sistem';
+  const username = actorUser?.username || 'Sistem';
 
   if (action === 'set_mode') {
     if (!['owner', 'operator'].includes(role)) {
@@ -490,7 +490,7 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     if (mode !== 'manual') setFanState(false);
     evaluateAutoBlower();
     syncDbFromState();
-    appendAudit(db, email, 'BLOWER_MODE', `Mode blower diubah ke ${mode}`, clientIp);
+    appendAudit(db, username, 'BLOWER_MODE', `Mode blower diubah ke ${mode}`, clientIp);
     return { status: 200, body: { ok: true, mode: state.mode, fan: state.fanOn } };
   }
 
@@ -503,7 +503,7 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     }
     setFanState(!state.fanOn);
     syncDbFromState();
-    appendAudit(db, email, 'BLOWER_COMMAND', `Blower manual diubah ke ${state.fanOn ? 'ON' : 'OFF'}`, clientIp);
+    appendAudit(db, username, 'BLOWER_COMMAND', `Blower manual diubah ke ${state.fanOn ? 'ON' : 'OFF'}`, clientIp);
     if (state.fanOn) {
       sendTelegramAlert(
         'fanOn',
@@ -570,7 +570,7 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     syncDbFromState();
     appendAudit(
       db,
-      email,
+      username,
       'BLOWER_TIMER_START',
       `Timer ${state.timerType} dimulai (${state.timerOnHours} jam nyala)`,
       clientIp
@@ -590,7 +590,7 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     state.timerPhase = 'mati';
     setFanState(false);
     syncDbFromState();
-    appendAudit(db, email, 'BLOWER_TIMER_STOP', 'Timer blower dihentikan oleh pengguna', clientIp);
+    appendAudit(db, username, 'BLOWER_TIMER_STOP', 'Timer blower dihentikan oleh pengguna', clientIp);
     return { status: 200, body: { ok: true, fan: state.fanOn, timerRunning: false } };
   }
 
@@ -613,13 +613,13 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     state.upperThreshold = upper;
     state.lowerThreshold = lower;
     state.settingsVersion += 1;
-    state.settingsUpdatedBy = email;
+    state.settingsUpdatedBy = username;
     state.settingsUpdatedAt = new Date().toISOString();
     evaluateAutoBlower();
     syncDbFromState();
     appendAudit(
       db,
-      email,
+      username,
       'UPDATE_SETTINGS',
       `Ambang diubah: Nyala ${upper}°C, Mati ${lower}°C (v${state.settingsVersion})`,
       clientIp
@@ -772,18 +772,21 @@ app.use('/api', guardData({ write: true }));
 // ── REST API: Auth, Users, Invites, Audit, Devices ──────────
 
 app.post('/api/auth/login', (req, res) => {
-  const { email, password, keepLoggedIn = true } = req.body || {};
-  const normalized = String(email || '').toLowerCase().trim();
+  const { password, keepLoggedIn = true } = req.body || {};
+  const username = cleanUsername(req.body?.username);
+  if (!isValidUsername(username)) {
+    return res.status(401).json({ error: 'Username atau sandi salah' });
+  }
   const pass = String(password || '');
   const now = Date.now();
 
-  const failed = db.failedLogins[normalized] || { count: 0, lockUntil: 0 };
+  const failed = db.failedLogins[username] || { count: 0, lockUntil: 0 };
   if (failed.lockUntil && failed.lockUntil > now) {
     const waitMin = Math.ceil((failed.lockUntil - now) / 60000);
     return res.status(429).json({ error: `Terlalu banyak percobaan. Coba lagi dalam ${waitMin} menit.` });
   }
 
-  const user = db.users.find((u) => u.email === normalized && u.isActive);
+  const user = db.users.find((u) => u.username === username && u.isActive);
   if (
     !user ||
     pass.length < MIN_PASSWORD_LEN ||
@@ -792,12 +795,12 @@ app.post('/api/auth/login', (req, res) => {
   ) {
     const nextCount = (failed.count || 0) + 1;
     const lockUntil = nextCount >= 5 ? now + 15 * 60 * 1000 : 0;
-    db.failedLogins[normalized] = { count: nextCount, lockUntil };
+    db.failedLogins[username] = { count: nextCount, lockUntil };
     scheduleSaveDb();
-    return res.status(401).json({ error: 'Email atau sandi salah' });
+    return res.status(401).json({ error: 'Username atau sandi salah' });
   }
 
-  delete db.failedLogins[normalized];
+  delete db.failedLogins[username];
 
   const days = keepLoggedIn ? 30 : 1;
   const token = 'sess_' + crypto.randomBytes(24).toString('hex');
@@ -806,13 +809,12 @@ app.post('/api/auth/login', (req, res) => {
   db.sessions[token] = {
     token,
     userId: user.id,
-    email: user.email,
     createdAt: new Date(now).toISOString(),
     expiresAt,
     userAgent: req.headers['user-agent'] || 'Unknown',
   };
 
-  appendAudit(db, user.email, 'LOGIN', 'Berhasil login ke aplikasi web', req.ip);
+  appendAudit(db, user.username, 'LOGIN', 'Berhasil login ke aplikasi web', req.ip);
   scheduleSaveDb();
 
   res.json({
@@ -833,7 +835,7 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
 app.post('/api/auth/logout', requireAuth, (req, res) => {
   const { token, user } = req.auth;
   delete db.sessions[token];
-  appendAudit(db, user.email, 'LOGOUT', 'Keluar dari sesi', req.ip);
+  appendAudit(db, user.username, 'LOGOUT', 'Keluar dari sesi', req.ip);
   scheduleSaveDb();
   res.json({ ok: true });
 });
@@ -851,14 +853,14 @@ app.post('/api/auth/change-password', requireAuth, (req, res) => {
   }
 
   user.passwordHash = hashPassword(nextPass);
-  appendAudit(db, user.email, 'PASSWORD_CHANGE', 'Sandi akun berhasil diperbarui', req.ip);
+  appendAudit(db, user.username, 'PASSWORD_CHANGE', 'Sandi akun berhasil diperbarui', req.ip);
   scheduleSaveDb();
   res.json({ ok: true, message: 'Sandi berhasil diubah.' });
 });
 
 function setPassword(user, plain) {
   user.passwordHash = hashPassword(plain);
-  delete db.failedLogins[user.email];
+  delete db.failedLogins[user.username];
   for (const [tok, sess] of Object.entries(db.sessions)) {
     if (sess.userId === user.id) delete db.sessions[tok];
   }
@@ -880,30 +882,30 @@ app.post('/api/auth/reset-password', (req, res) => {
       return res.status(403).json({ error: 'Sandi hanya bisa diubah dari laptop server. Pegawai: minta owner membuat sandi sementara.' });
     }
     const now = Date.now();
-    const guard = db.failedLogins.__reset_key || { count: 0, lockUntil: 0 };
+    const guard = db.failedLogins['#reset-key'] || { count: 0, lockUntil: 0 };
     if (guard.lockUntil > now) {
       return res.status(429).json({ error: `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil((guard.lockUntil - now) / 60000)} menit.` });
     }
     if (!crypto.timingSafeEqual(digest(req.body?.resetKey ?? ''), digest(RESET_KEY))) {
       const count = guard.count + 1;
-      db.failedLogins.__reset_key = { count, lockUntil: count >= 5 ? now + 15 * 60 * 1000 : 0 };
+      db.failedLogins['#reset-key'] = { count, lockUntil: count >= 5 ? now + 15 * 60 * 1000 : 0 };
       scheduleSaveDb();
       return res.status(403).json({ error: 'Kunci reset salah' });
     }
-    delete db.failedLogins.__reset_key;
+    delete db.failedLogins['#reset-key'];
   }
 
   const nextPass = String(req.body?.newPass || '');
   if (nextPass.length < MIN_PASSWORD_LEN || nextPass.length > MAX_PASSWORD_LEN) {
     return res.status(400).json({ error: `Sandi baru harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter` });
   }
-  const email = String(req.body?.email || '').toLowerCase().trim();
-  const user = db.users.find((u) => u.email === email && u.isActive);
+  const username = cleanUsername(req.body?.username);
+  const user = db.users.find((u) => u.username === username && u.isActive);
   if (!user) {
-    return res.status(404).json({ error: 'Email tidak ditemukan atau akunnya nonaktif' });
+    return res.status(404).json({ error: 'Username tidak ditemukan atau akunnya nonaktif' });
   }
   setPassword(user, nextPass);
-  appendAudit(db, user.email, 'PASSWORD_RESET', 'Sandi diganti lewat lupa sandi; semua sesi dikeluarkan', req.ip);
+  appendAudit(db, user.username, 'PASSWORD_RESET', 'Sandi diganti lewat lupa sandi; semua sesi dikeluarkan', req.ip);
   res.json({ ok: true });
 });
 
@@ -911,12 +913,12 @@ app.post('/api/auth/revoke-others', requireAuth, (req, res) => {
   const { token, user } = req.auth;
   let revokedCount = 0;
   for (const [sessToken, sess] of Object.entries(db.sessions)) {
-    if (sessToken !== token && (sess.userId === user.id || sess.email === user.email)) {
+    if (sessToken !== token && sess.userId === user.id) {
       delete db.sessions[sessToken];
       revokedCount += 1;
     }
   }
-  appendAudit(db, user.email, 'REVOKE_SESSIONS', `Mencabut ${revokedCount} sesi di perangkat lain`, req.ip);
+  appendAudit(db, user.username, 'REVOKE_SESSIONS', `Mencabut ${revokedCount} sesi di perangkat lain`, req.ip);
   scheduleSaveDb();
   res.json({ ok: true, revokedCount });
 });
@@ -927,32 +929,35 @@ app.get('/api/users', requireAuth, requireRole('owner'), (_req, res) => {
 });
 
 app.post('/api/users/invite', requireAuth, requireRole('owner'), (req, res) => {
-  const { name, email, role } = req.body || {};
+  const { name, role } = req.body || {};
   const cleanName = String(name || '').trim();
-  const cleanEmail = String(email || '').toLowerCase().trim();
+  const username = cleanUsername(req.body?.username);
 
-  if (!cleanName || !cleanEmail.includes('@')) {
-    return res.status(400).json({ error: 'Nama dan email pegawai wajib diisi dengan benar' });
+  if (!cleanName) {
+    return res.status(400).json({ error: 'Nama pegawai wajib diisi' });
+  }
+  if (!isValidUsername(username)) {
+    return res.status(400).json({ error: USERNAME_RULE });
   }
   if (!['owner', 'operator', 'pengamat'].includes(role)) {
     return res.status(400).json({ error: 'Peran tidak valid' });
   }
-  if (db.users.some((u) => u.email === cleanEmail)) {
-    return res.status(409).json({ error: 'Email sudah terdaftar' });
+  if (db.users.some((u) => u.username === username)) {
+    return res.status(409).json({ error: 'Username sudah dipakai' });
   }
 
   const token = 'inv_' + crypto.randomBytes(16).toString('hex');
   db.invites[token] = {
     token,
     name: cleanName,
-    email: cleanEmail,
+    username,
     role,
     createdAt: Date.now(),
     used: false,
-    createdBy: req.auth.user.email,
+    createdBy: req.auth.user.username,
   };
 
-  appendAudit(db, req.auth.user.email, 'INVITE_USER', `Undangan dibuat untuk ${cleanEmail} sebagai ${role}`, req.ip);
+  appendAudit(db, req.auth.user.username, 'INVITE_USER', `Undangan dibuat untuk ${username} sebagai ${role}`, req.ip);
   scheduleSaveDb();
 
   res.json({ ok: true, token, path: `/undangan/${token}` });
@@ -971,7 +976,7 @@ app.get('/api/invites/:token', (req, res) => {
   }
   res.json({
     name: inv.name,
-    email: inv.email,
+    username: inv.username,
     role: inv.role,
     createdAt: inv.createdAt,
   });
@@ -993,14 +998,14 @@ app.post('/api/invites/:token/accept', (req, res) => {
   if (pass.length < MIN_PASSWORD_LEN || pass.length > MAX_PASSWORD_LEN) {
     return res.status(400).json({ error: `Sandi harus memiliki panjang ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter.` });
   }
-  if (db.users.some((u) => u.email === inv.email)) {
-    return res.status(409).json({ error: 'Email sudah terdaftar.' });
+  if (db.users.some((u) => u.username === inv.username)) {
+    return res.status(409).json({ error: 'Username sudah dipakai. Minta owner membuat undangan baru.' });
   }
 
   const newUser = {
     id: `u-${Date.now()}`,
     name: inv.name,
-    email: inv.email,
+    username: inv.username,
     role: inv.role,
     isActive: true,
     createdAt: new Date().toISOString(),
@@ -1010,7 +1015,7 @@ app.post('/api/invites/:token/accept', (req, res) => {
   inv.used = true;
   inv.usedAt = new Date().toISOString();
 
-  appendAudit(db, inv.email, 'INVITE_ACCEPTED', `Akun dibuat via undangan dengan peran ${inv.role}`, req.ip);
+  appendAudit(db, inv.username, 'INVITE_ACCEPTED', `Akun dibuat via undangan dengan peran ${inv.role}`, req.ip);
   scheduleSaveDb();
 
   res.json({ ok: true, user: sanitizeUser(newUser) });
@@ -1028,12 +1033,12 @@ app.patch('/api/users/:id/toggle', requireAuth, requireRole('owner'), (req, res)
   target.isActive = !target.isActive;
   if (!target.isActive) {
     for (const [tok, sess] of Object.entries(db.sessions)) {
-      if (sess.userId === target.id || sess.email === target.email) {
+      if (sess.userId === target.id) {
         delete db.sessions[tok];
       }
     }
   }
-  appendAudit(db, req.auth.user.email, target.isActive ? 'ENABLE_USER' : 'DISABLE_USER', `Status ${target.email} diubah`, req.ip);
+  appendAudit(db, req.auth.user.username, target.isActive ? 'ENABLE_USER' : 'DISABLE_USER', `Status ${target.username} diubah`, req.ip);
   scheduleSaveDb();
   res.json({ users: db.users.map(sanitizeUser) });
 });
@@ -1049,7 +1054,7 @@ app.post('/api/users/:id/reset-password', requireAuth, requireRole('owner'), (re
   }
   const password = generateTempPassword();
   setPassword(target, password);
-  appendAudit(db, req.auth.user.email, 'PASSWORD_RESET', `Sandi sementara dibuat untuk ${target.email}`, req.ip);
+  appendAudit(db, req.auth.user.username, 'PASSWORD_RESET', `Sandi sementara dibuat untuk ${target.username}`, req.ip);
   res.json({ password });
 });
 
@@ -1069,7 +1074,7 @@ app.patch('/api/users/:id/role', requireAuth, requireRole('owner'), (req, res) =
     }
   }
   target.role = role;
-  appendAudit(db, req.auth.user.email, 'CHANGE_ROLE', `Peran ${target.email} diubah ke ${role}`, req.ip);
+  appendAudit(db, req.auth.user.username, 'CHANGE_ROLE', `Peran ${target.username} diubah ke ${role}`, req.ip);
   scheduleSaveDb();
   res.json({ users: db.users.map(sanitizeUser) });
 });
@@ -1092,7 +1097,7 @@ app.get('/api/devices', requireAuth, requireRole('owner'), (_req, res) => {
 
 app.post('/api/devices/rotate-key', requireAuth, requireRole('owner'), (req, res) => {
   db.device.deviceKey = 'sec_esp32_' + crypto.randomBytes(6).toString('hex');
-  appendAudit(db, req.auth.user.email, 'ROTATE_DEVICE_KEY', 'Kunci rahasia ESP32 diputar', req.ip);
+  appendAudit(db, req.auth.user.username, 'ROTATE_DEVICE_KEY', 'Kunci rahasia ESP32 diputar', req.ip);
   scheduleSaveDb();
   res.json({ ok: true, deviceKey: db.device.deviceKey });
 });
@@ -1102,7 +1107,7 @@ app.patch('/api/devices/security', requireAuth, requireRole('owner'), (req, res)
   db.device.requireDeviceKey = Boolean(requireDeviceKey);
   appendAudit(
     db,
-    req.auth.user.email,
+    req.auth.user.username,
     'DEVICE_SECURITY_UPDATE',
     `Validasi x-device-key ESP32 diubah ke ${db.device.requireDeviceKey ? 'WAJIB' : 'OPSIONAL'}`,
     req.ip
@@ -1388,7 +1393,7 @@ app.post('/api/telegram', requireAuth, requireRole('owner'), async (req, res) =>
       : telegramConfig.preferences,
   };
   saveTelegramConfig(telegramConfig);
-  appendAudit(db, req.auth.user.email, 'TELEGRAM_CONFIG', 'Konfigurasi Bot Telegram diperbarui', req.ip);
+  appendAudit(db, req.auth.user.username, 'TELEGRAM_CONFIG', 'Konfigurasi Bot Telegram diperbarui', req.ip);
 
   res.json({
     ok: true,

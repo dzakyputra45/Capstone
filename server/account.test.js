@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateTempPassword, isServerComputer } from './account.js';
+import { assignUsernames, cleanUsername, generateTempPassword, isServerComputer, isValidUsername } from './account.js';
+import { hydrateDb } from './store.js';
 
 test('sandi sementara memenuhi syarat panjang dan selalu berbeda', () => {
   const list = Array.from({ length: 100 }, generateTempPassword);
@@ -26,4 +27,37 @@ test('HP, proxy, dan situs lain ditolak', () => {
   assert.equal(isServerComputer(req('127.0.0.1', { host, origin: 'null' })), false, 'iframe sandbox');
   assert.equal(isServerComputer(req('127.0.0.1', { host: 'jahat.com:3001', origin: 'http://jahat.com:3001' })), false, 'DNS rebinding');
   assert.equal(isServerComputer(req('127.0.0.1', {})), false);
+});
+
+test('username: huruf kecil, angka, titik, garis; 3-20 karakter', () => {
+  assert.equal(cleanUsername('  Budi.S '), 'budi.s');
+  for (const ok of ['budi', 'owner', 'siti_2', 'a-b']) assert.equal(isValidUsername(ok), true, ok);
+  for (const bad of ['', 'ab', 'a'.repeat(21), 'budi s', 'budi@x.id', 'Budi']) assert.equal(isValidUsername(bad), false, bad);
+});
+
+test('akun lama mendapat username dari bagian depan email, tanpa bentrok', () => {
+  const records = [
+    { email: 'owner@anggrekastuti.id' },
+    { email: 'budi@a.id' },
+    { email: 'Budi@b.id' },
+    { email: 'x+@b.id' },
+    { email: 'a'.repeat(40) + '@b.id' },
+    { username: 'sri' },
+  ];
+  assignUsernames(records);
+  const names = records.map((r) => r.username);
+  assert.deepEqual(names.slice(0, 3), ['owner', 'budi', 'budi2']);
+  assert.equal(names[5], 'sri');
+  assert.equal(new Set(names).size, 6);
+  assert.ok(names.every(isValidUsername), names.join());
+  assert.equal(records[1].email, 'budi@a.id', 'email lama tidak dihapus');
+});
+
+test('data tersimpan yang masih memakai email tetap bisa dibaca', () => {
+  const core = { users: [{ id: 'u-1', email: 'owner@anggrekastuti.id', passwordHash: 'x' }], invites: { t: { email: 'sri@a.id' } } };
+  const db = hydrateDb(core);
+  assert.equal(db.users[0].username, 'owner');
+  assert.equal(db.users[0].passwordHash, 'x');
+  assert.equal(db.invites.t.username, 'sri');
+  assert.deepEqual(hydrateDb(null).users.map((u) => u.username), ['owner', 'budi', 'siti']);
 });

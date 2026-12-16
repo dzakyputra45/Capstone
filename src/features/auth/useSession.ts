@@ -21,8 +21,8 @@ export function useSession() {
     };
   }, []);
 
-  const login = async (email: string, pass: string, keep: boolean) => {
-    const sess = await api.login(email, pass, keep);
+  const login = async (username: string, pass: string, keep: boolean) => {
+    const sess = await api.login(username, pass, keep);
     setSession(sess);
     return sess;
   };

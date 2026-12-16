@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { assignUsernames } from './account.js';
 import { dayKey } from './clock.js';
 
 export const MIN_PASSWORD_LEN = 10;
@@ -43,9 +44,9 @@ function seedPassword() {
 function createDefaultUsers() {
   const defaultHash = hashPassword(seedPassword());
   return [
-    { id: 'u-1', name: 'Astuti', email: 'owner@anggrekastuti.id', role: 'owner', isActive: true, createdAt: '2026-01-01T08:00:00.000Z', passwordHash: defaultHash },
-    { id: 'u-2', name: 'Budi', email: 'budi@anggrekastuti.id', role: 'operator', isActive: true, createdAt: '2026-02-15T09:30:00.000Z', passwordHash: defaultHash },
-    { id: 'u-3', name: 'Siti', email: 'siti@anggrekastuti.id', role: 'pengamat', isActive: true, createdAt: '2026-03-10T14:20:00.000Z', passwordHash: defaultHash },
+    { id: 'u-1', name: 'Astuti', username: 'owner', role: 'owner', isActive: true, createdAt: '2026-01-01T08:00:00.000Z', passwordHash: defaultHash },
+    { id: 'u-2', name: 'Budi', username: 'budi', role: 'operator', isActive: true, createdAt: '2026-02-15T09:30:00.000Z', passwordHash: defaultHash },
+    { id: 'u-3', name: 'Siti', username: 'siti', role: 'pengamat', isActive: true, createdAt: '2026-03-10T14:20:00.000Z', passwordHash: defaultHash },
   ];
 }
 
@@ -120,11 +121,7 @@ export function hydrateDb(core) {
   const defaults = createDefaultDb();
   if (!core) return defaults;
 
-  // db.json sempat memakai username; kembalikan ke email
-  for (const record of [...(core.users || []), ...Object.values(core.invites || {})]) {
-    if (record.username && !record.email) record.email = `${record.username}@anggrekastuti.id`;
-    delete record.username;
-  }
+  assignUsernames([...(core.users || []), ...Object.values(core.invites || {})]);
 
   const now = Date.now();
   const sessions = {};
@@ -197,7 +194,7 @@ export function appendAudit(db, userEmail, action, details, ip = '127.0.0.1') {
 export function sanitizeUser(u) {
   return {
     id: u.id,
-    email: u.email,
+    username: u.username,
     name: u.name,
     role: u.role,
     isActive: u.isActive,

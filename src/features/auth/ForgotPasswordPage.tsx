@@ -10,7 +10,7 @@ export const ForgotPasswordPage: React.FC = () => {
   const [status, setStatus] = useState<'checking' | 'form' | 'askOwner' | 'done'>('checking');
   const [needsKey, setNeedsKey] = useState(false);
   const [resetKey, setResetKey] = useState('');
-  const [email, setEmail] = useState<string>(location.state?.email ?? '');
+  const [username, setUsername] = useState<string>(location.state?.username ?? '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export const ForgotPasswordPage: React.FC = () => {
     }
     setLoading(true);
     try {
-      await api.resetPassword(email, password, needsKey ? resetKey : undefined);
+      await api.resetPassword(username, password, needsKey ? resetKey : undefined);
       setStatus('done');
     } catch (err: any) {
       setErrorMsg(err.message || 'Gagal mengubah sandi');
@@ -74,16 +74,16 @@ export const ForgotPasswordPage: React.FC = () => {
         {status === 'form' ? (
           <form onSubmit={handleSubmit} className={styles.form}>
             <div className={styles.field}>
-              <label className={styles.label} htmlFor="email">
-                Email
+              <label className={styles.label} htmlFor="username">
+                Username
               </label>
               <input
-                id="email"
-                type="email"
+                id="username"
+                type="text"
                 className={styles.input}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@anggrekastuti.id"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Contoh: budi"
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -159,7 +159,7 @@ export const ForgotPasswordPage: React.FC = () => {
             )}
             {status === 'done' && (
               <p className={styles.info} role="status">
-                Sandi <strong>{email}</strong> berhasil diubah. Silakan masuk dengan sandi baru.
+                Sandi <strong>{username}</strong> berhasil diubah. Silakan masuk dengan sandi baru.
               </p>
             )}
             {errorBox}

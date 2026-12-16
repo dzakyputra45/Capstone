@@ -1,11 +1,5 @@
 import { z } from 'zod';
 
-export const emailSchema = z
-  .string()
-  .email('Format email tidak valid')
-  .max(254, 'Email maksimal 254 karakter')
-  .transform((val) => val.toLowerCase().trim());
-
 export const passwordSchema = z
   .string()
   .min(10, 'Sandi minimal 10 karakter');

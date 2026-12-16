@@ -1,4 +1,4 @@
-import { thresholdSchema, timerSchema, telemetryReadingSchema, emailSchema } from './src/lib/schemas.ts';
+import { thresholdSchema, timerSchema, telemetryReadingSchema } from './src/lib/schemas.ts';
 import { getRolePermissions, getRestrictedReason } from './src/lib/permissions.ts';
 import { getTone } from './src/features/dashboard/state/rules.ts';
 
@@ -23,8 +23,6 @@ assert('Ambang bebas: di luar 15-40, selisih kecil, dan desimal diterima', accep
 assert('Ambang atas yang sama atau lebih rendah dari ambang bawah ditolak', !acceptsThreshold(25, 25) && !acceptsThreshold(20, 25));
 assert('Ambang di luar rentang ukur sensor ditolak', !acceptsThreshold(126, 25) && !acceptsThreshold(30, -41));
 
-emailSchema.parse('Owner@AnggrekAstuti.id');
-assert('Validasi format email berhasil', true);
 assert('Pesan pembatasan role tersedia', Boolean(getRestrictedReason('canManageUsers', 'operator')));
 
 // 2. Zod Validasi Timer

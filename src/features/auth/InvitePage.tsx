@@ -89,7 +89,7 @@ export const InvitePage: React.FC = () => {
           <div className={styles.successBox}>
             <p className={styles.successTitle}>Akun Berhasil Dibuat!</p>
             <p className={styles.successSub}>
-              Silakan login menggunakan email <strong>{invite?.email}</strong> dan sandi yang baru Anda buat.
+              Silakan login menggunakan username <strong>{invite?.username}</strong> dan sandi yang baru Anda buat.
             </p>
             <button className={styles.submitBtn} onClick={() => navigate('/')}>
               Ke Halaman Login
@@ -99,7 +99,7 @@ export const InvitePage: React.FC = () => {
           <form onSubmit={handleSubmit} className={styles.form}>
             <div className={styles.inviteInfo}>
               <div>Nama: <strong>{invite?.name}</strong></div>
-              <div>Email: <strong>{invite?.email}</strong></div>
+              <div>Username: <strong>{invite?.username}</strong></div>
               <div>Peran: <strong className={styles.roleTag}>{invite?.role.toUpperCase()}</strong></div>
             </div>
 

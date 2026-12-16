@@ -9,7 +9,7 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login, isLoggedIn } = useSession();
 
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [keepLoggedIn, setKeepLoggedIn] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -34,10 +34,10 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
 
     try {
-      await login(email, password, keepLoggedIn);
+      await login(username, password, keepLoggedIn);
       navigate('/dashboard');
     } catch (err: any) {
-      setErrorMsg(err.message || 'Email atau sandi salah');
+      setErrorMsg(err.message || 'Username atau sandi salah');
     } finally {
       setLoading(false);
     }
@@ -56,17 +56,19 @@ export const LoginPage: React.FC = () => {
 
         <form onSubmit={handleSubmit} className={styles.form}>
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="email">
-              Email
+            <label className={styles.label} htmlFor="username">
+              Username
             </label>
             <input
-              id="email"
-              type="email"
+              id="username"
+              type="text"
               className={styles.input}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="nama@anggrekastuti.id"
-              autoComplete="email"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Contoh: budi"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               required
             />
           </div>
@@ -76,7 +78,7 @@ export const LoginPage: React.FC = () => {
               <label className={styles.label} htmlFor="password">
                 Sandi
               </label>
-              <Link to="/lupa-sandi" state={{ email }} className={styles.forgotBtn}>
+              <Link to="/lupa-sandi" state={{ username }} className={styles.forgotBtn}>
                 Lupa sandi?
               </Link>
             </div>

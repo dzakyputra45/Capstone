@@ -1,5 +1,28 @@
 import crypto from 'crypto';
 
+export const USERNAME_RULE = 'Username harus 3–20 karakter: huruf kecil, angka, titik, atau garis';
+
+export function cleanUsername(input) {
+  return String(input ?? '').toLowerCase().trim();
+}
+
+export function isValidUsername(name) {
+  return /^[a-z0-9._-]{3,20}$/.test(name);
+}
+
+/** Akun dan undangan lama hanya punya email; bagian sebelum @ dijadikan username. Email tidak dihapus. */
+export function assignUsernames(records) {
+  const taken = new Set(records.map((r) => r.username).filter(Boolean));
+  for (const record of records) {
+    if (record.username) continue;
+    const base = cleanUsername(record.email).split('@')[0].replace(/[^a-z0-9._-]/g, '').slice(0, 17).padEnd(3, '0');
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base}${n}`;
+    taken.add(name);
+    record.username = name;
+  }
+}
+
 // Tanpa 0, o, 1, i, l, u supaya tidak salah baca
 const ALPHABET = '23456789abcdefghjkmnpqrstvwxyz';
 

@@ -22,7 +22,7 @@ export const UsersSection: React.FC = () => {
   // Invite Form
   const [showInviteForm, setShowInviteForm] = useState(false);
   const [inviteName, setInviteName] = useState('');
-  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteUsername, setInviteUsername] = useState('');
   const [inviteRole, setInviteRole] = useState<Role>('operator');
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -50,10 +50,10 @@ export const UsersSection: React.FC = () => {
     e.preventDefault();
     setActionError(null);
     try {
-      const url = await api.inviteUser(inviteName, inviteEmail, inviteRole);
+      const url = await api.inviteUser(inviteName, inviteUsername, inviteRole);
       setInviteUrl(url);
       setInviteName('');
-      setInviteEmail('');
+      setInviteUsername('');
     } catch (err: any) {
       setActionError(err.message || 'Gagal membuat undangan');
     }
@@ -137,10 +137,14 @@ export const UsersSection: React.FC = () => {
             />
             <input
               className={styles.input}
-              type="email"
-              placeholder="Email pegawai"
-              value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
+              type="text"
+              placeholder="Username, contoh: budi"
+              title="3–20 karakter: huruf, angka, titik, atau garis"
+              pattern="[a-z0-9._\-]{3,20}"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={inviteUsername}
+              onChange={(e) => setInviteUsername(e.target.value.toLowerCase().trim())}
               required
             />
           </div>
@@ -197,7 +201,7 @@ export const UsersSection: React.FC = () => {
               </div>
               <div className={styles.userInfo}>
                 <div className={styles.userName}>{u.name}</div>
-                <div className={styles.userEmail}>{u.email}</div>
+                <div className={styles.userEmail}>{u.username}</div>
               </div>
               <span className={`${styles.roleBadge} ${roleBadgeClass[u.role]}`}>
                 {ROLE_LABELS[u.role]}

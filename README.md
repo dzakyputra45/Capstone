@@ -36,18 +36,18 @@ Server backend (`server/index.js`) akan otomatis melayani hasil build statis dar
 
 ## Akun Default (Seed Awal)
 
-| Peran | Email | Sandi Awal |
+| Peran | Username | Sandi Awal |
 | :--- | :--- | :--- |
-| **Owner** | `owner@anggrekastuti.id` | `AnggrekAstuti123!` |
-| **Operator** | `budi@anggrekastuti.id` | `AnggrekAstuti123!` |
-| **Pengamat** | `siti@anggrekastuti.id` | `AnggrekAstuti123!` |
+| **Owner** | `owner` | `AnggrekAstuti123!` |
+| **Operator** | `budi` | `AnggrekAstuti123!` |
+| **Pengamat** | `siti` | `AnggrekAstuti123!` |
 
 *(Segera ubah sandi setelah login pertama atau set environment variable `DEFAULT_DEMO_PASSWORD` sebelum inisialisasi awal. Di Vercel, variabel ini wajib diisi: sandi bawaan di atas tidak dipakai.)*
 
 ### Lupa Sandi
 
-- **Di laptop server:** buka `http://localhost:3001/lupa-sandi`, isi email dan sandi baru.
-- **Di Vercel (owner):** buka `/lupa-sandi`, isi email, **Kunci reset** (nilai `RESET_KEY` di pengaturan Vercel), dan sandi baru. Lima kali salah mengunci halaman ini 15 menit.
+- **Di laptop server:** buka `http://localhost:3001/lupa-sandi`, isi username dan sandi baru.
+- **Di Vercel (owner):** buka `/lupa-sandi`, isi username, **Kunci reset** (nilai `RESET_KEY` di pengaturan Vercel), dan sandi baru. Lima kali salah mengunci halaman ini 15 menit.
 - **Pegawai:** owner membuat sandi sementara lewat **Kelola Pengguna → Reset sandi**.
 
 ## Deploy ke Vercel
@@ -66,7 +66,7 @@ Server backend (`server/index.js`) akan otomatis melayani hasil build statis dar
 
    Membuat teks acak: `node -e "console.log(require('crypto').randomBytes(18).toString('base64url'))"`
 
-4. **Deploy**, lalu buka `https://NAMA-PROYEK.vercel.app/api/state`. Kalau muncul JSON, server berjalan. Masuk dengan `owner@anggrekastuti.id` dan sandi dari `DEFAULT_DEMO_PASSWORD`.
+4. **Deploy**, lalu buka `https://NAMA-PROYEK.vercel.app/api/state`. Kalau muncul JSON, server berjalan. Masuk dengan `owner` dan sandi dari `DEFAULT_DEMO_PASSWORD`.
 5. Di **Pengaturan → Perangkat IoT**, salin **Kunci Perangkat**. Di Vercel, kunci ini sudah wajib sejak awal.
 6. Di `esp32/greenhouse_esp32/secrets.h`, isi `serverUrl` dengan `https://NAMA-PROYEK.vercel.app/api/telemetry` dan `deviceKey` dengan kunci tadi, lalu upload ke ESP32.
 

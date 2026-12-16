@@ -63,7 +63,7 @@ export const AccountSection: React.FC = () => {
           Nama: <strong style={{ color: 'var(--ink)' }}>{user?.name}</strong>
         </p>
         <p style={{ fontSize: 13, color: 'var(--mute)', marginBottom: 4 }}>
-          Email: <strong style={{ color: 'var(--ink)' }}>{user?.email}</strong>
+          Username: <strong style={{ color: 'var(--ink)' }}>{user?.username}</strong>
         </p>
         <p style={{ fontSize: 13, color: 'var(--mute)' }}>
           Peran: <strong style={{ color: 'var(--gt)', textTransform: 'uppercase' }}>{user?.role}</strong>
