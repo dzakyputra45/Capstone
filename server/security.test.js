@@ -108,6 +108,23 @@ test('mengganti sandi mengeluarkan perangkat lain', async () => {
   assert.equal((await call('GET', '/api/auth/me', null, other)).status, 401);
 });
 
+test('ganti username butuh sandi yang benar dan tidak boleh bentrok', async () => {
+  const token = await login('siti', 'SandiBaruSiti1');
+  const change = (username, password = 'SandiBaruSiti1', auth = token) =>
+    call('POST', '/api/auth/change-username', { username, password }, auth);
+  assert.equal((await change('sitibaru', PASS, null)).status, 401);
+  assert.equal((await change('sitibaru', 'salah')).status, 400);
+  assert.equal((await change('s i')).status, 400);
+  assert.equal((await change('budi')).status, 409);
+  assert.equal((await change('sri')).status, 409, 'dipesan undangan');
+  const done = await change('  SitiBaru ');
+  assert.equal(done.status, 200);
+  assert.equal(done.json.user.username, 'sitibaru');
+  assert.equal((await call('GET', '/api/auth/me', null, token)).json.user.username, 'sitibaru');
+  assert.ok(await login('sitibaru', 'SandiBaruSiti1'));
+  assert.equal(await login('siti', 'SandiBaruSiti1'), undefined);
+});
+
 test('kunci alat yang diwajibkan benar-benar diperiksa', async () => {
   const owner = await login('owner');
   await call('PATCH', '/api/devices/security', { requireDeviceKey: true }, owner);

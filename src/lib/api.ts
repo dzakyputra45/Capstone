@@ -162,6 +162,20 @@ export const api = {
     }
   },
 
+  async changeUsername(username: string, password: string): Promise<void> {
+    const res = await authFetch('/api/auth/change-username', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Gagal mengganti username');
+    }
+    // Memperbarui nama yang tersimpan di browser
+    await this.refreshSession();
+  },
+
   async changePassword(currentPass: string, newPass: string): Promise<void> {
     const res = await authFetch('/api/auth/change-password', {
       method: 'POST',

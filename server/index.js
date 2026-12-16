@@ -855,6 +855,30 @@ app.post('/api/auth/change-password', requireAuth, (req, res) => {
   res.json({ ok: true, message: 'Sandi berhasil diubah.' });
 });
 
+app.post('/api/auth/change-username', requireAuth, (req, res) => {
+  const { user } = req.auth;
+  if (!verifyPassword(String(req.body?.password || ''), user.passwordHash)) {
+    return res.status(400).json({ error: 'Sandi sekarang salah' });
+  }
+  const username = cleanUsername(req.body?.username);
+  if (!isValidUsername(username)) {
+    return res.status(400).json({ error: USERNAME_RULE });
+  }
+  // Username di undangan yang belum dipakai juga sudah dipesan
+  const invited = Object.values(db.invites).some(
+    (inv) => !inv.used && inv.username === username && Date.now() - inv.createdAt <= 48 * 60 * 60 * 1000
+  );
+  if (invited || db.users.some((u) => u !== user && u.username === username)) {
+    return res.status(409).json({ error: 'Username sudah dipakai' });
+  }
+
+  const before = user.username;
+  user.username = username;
+  appendAudit(db, username, 'USERNAME_CHANGE', `Username diganti dari ${before} menjadi ${username}`, req.ip);
+  scheduleSaveDb();
+  res.json({ ok: true, user: sanitizeUser(user) });
+});
+
 /** Mengeluarkan akun dari semua perangkat, kecuali sesi `keepKey`. Mengembalikan jumlahnya. */
 function endSessions(user, keepKey = null) {
   const keys = Object.keys(db.sessions).filter((key) => key !== keepKey && db.sessions[key].userId === user.id);

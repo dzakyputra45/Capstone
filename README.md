@@ -44,6 +44,8 @@ Akun pegawai dibuat owner lewat **Kelola Pengguna → Undang Pegawai**. Pegawai 
 
 *(Segera ubah sandi setelah login pertama atau set environment variable `DEFAULT_DEMO_PASSWORD` sebelum inisialisasi awal. Di Vercel, variabel ini wajib diisi: sandi bawaan di atas tidak dipakai.)*
 
+Setiap akun bisa mengganti username dan sandinya sendiri lewat menu **Akun**.
+
 ### Lupa Sandi
 
 - **Di laptop server:** buka `http://localhost:3001/lupa-sandi`, isi username dan sandi baru.

@@ -11,6 +11,27 @@ export const AccountSection: React.FC = () => {
   const [sessionMsg, setSessionMsg] = useState<{ text: string; isError: boolean } | null>(null);
   const [savingPass, setSavingPass] = useState(false);
 
+  const [newUsername, setNewUsername] = useState('');
+  const [usernamePass, setUsernamePass] = useState('');
+  const [usernameMsg, setUsernameMsg] = useState<{ text: string; isError: boolean } | null>(null);
+  const [savingUsername, setSavingUsername] = useState(false);
+
+  const handleUsernameChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingUsername(true);
+    setUsernameMsg(null);
+    try {
+      await api.changeUsername(newUsername, usernamePass);
+      setUsernameMsg({ text: 'Username berhasil diganti. Pakai nama baru saat masuk.', isError: false });
+      setNewUsername('');
+      setUsernamePass('');
+    } catch (err: any) {
+      setUsernameMsg({ text: err.message || 'Gagal mengganti username', isError: true });
+    } finally {
+      setSavingUsername(false);
+    }
+  };
+
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPass.length < MIN_PASSWORD_LEN || newPass.length > MAX_PASSWORD_LEN) {
@@ -69,6 +90,92 @@ export const AccountSection: React.FC = () => {
           Peran: <strong style={{ color: 'var(--gt)', textTransform: 'uppercase' }}>{user?.role}</strong>
         </p>
       </div>
+
+      {/* Ganti Username */}
+      <form onSubmit={handleUsernameChange} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <h3 style={{ fontSize: 16, color: 'var(--ink)' }}>Ganti Username</h3>
+
+        {usernameMsg && (
+          <div
+            role="status"
+            style={{
+              padding: '10px 14px',
+              borderRadius: 10,
+              fontSize: 13,
+              fontWeight: 600,
+              color: usernameMsg.isError ? 'var(--bad)' : 'var(--ok)',
+              background: usernameMsg.isError ? 'rgba(161, 38, 38, 0.08)' : 'rgba(31, 107, 69, 0.08)',
+            }}
+          >
+            {usernameMsg.text}
+          </div>
+        )}
+
+        <div>
+          <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>
+            Username Baru
+          </label>
+          <input
+            type="text"
+            aria-label="Username Baru"
+            value={newUsername}
+            onChange={(e) => setNewUsername(e.target.value.toLowerCase().trim())}
+            pattern="[a-z0-9._\-]{3,20}"
+            title="3–20 karakter: huruf, angka, titik, atau garis"
+            autoCapitalize="none"
+            spellCheck={false}
+            autoComplete="username"
+            style={{
+              width: '100%',
+              padding: '10px 14px',
+              borderRadius: 10,
+              border: '1px solid var(--line)',
+              background: 'var(--card)',
+              color: 'var(--ink)',
+            }}
+            required
+          />
+        </div>
+
+        <div>
+          <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>
+            Sandi Sekarang
+          </label>
+          <input
+            type="password"
+            aria-label="Sandi Sekarang"
+            value={usernamePass}
+            onChange={(e) => setUsernamePass(e.target.value)}
+            maxLength={MAX_PASSWORD_LEN}
+            autoComplete="current-password"
+            style={{
+              width: '100%',
+              padding: '10px 14px',
+              borderRadius: 10,
+              border: '1px solid var(--line)',
+              background: 'var(--card)',
+              color: 'var(--ink)',
+            }}
+            required
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={savingUsername}
+          style={{
+            alignSelf: 'flex-start',
+            padding: '10px 22px',
+            borderRadius: 'var(--radius-pill)',
+            background: 'var(--gold)',
+            color: '#17130f',
+            fontWeight: 700,
+            fontSize: 13.5,
+          }}
+        >
+          {savingUsername ? 'Menyimpan...' : 'Simpan Username'}
+        </button>
+      </form>
 
       {/* Ganti Sandi */}
       <form onSubmit={handlePasswordChange} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
