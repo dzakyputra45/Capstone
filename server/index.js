@@ -25,6 +25,7 @@ import { cleanUsername, generateTempPassword, isServerComputer, isValidUsername,
 import { clearFailures, lockedMinutes, loginLimits, recordFailure } from './login-guard.js';
 import { escapeHtml, logMessage, SECURITY_HEADERS, secretsMatch, sha256 } from './security.js';
 import { createStorage } from './storage.js';
+import { getBotInfo, networkErrorText, TELEGRAM_TIMEOUT_MS } from './telegram.js';
 import { clockLabel, zonedParts } from './clock.js';
 import { advanceTimer } from './timer.js';
 import { createReadingFilter } from './sensor.js';
@@ -226,28 +227,14 @@ function saveTelegramConfig(cfg) {
 let telegramConfig = null; // diisi dari data tersimpan di setiap permintaan
 const TELEGRAM_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 
-async function verifyTelegramBotToken(botToken) {
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${botToken}/getMe`, { signal: AbortSignal.timeout(5000) });
-    const data = await res.json();
-    if (!res.ok || !data.ok || !data.result) {
-      return { ok: false, error: data.description || `Token ditolak Telegram (HTTP ${res.status})` };
-    }
-    return {
-      ok: true,
-      username: data.result.username || '',
-      firstName: data.result.first_name || '',
-    };
-  } catch (err) {
-    return { ok: false, error: err.message || 'Gagal menghubungi server Telegram' };
-  }
-}
+// Di Vercel cukup sekali, supaya tidak melewati batas waktu kunci database
+const verifyTelegramBotToken = (botToken) => getBotInfo(botToken, { tries: process.env.VERCEL ? 1 : 3 });
 
-async function sendTelegramToChat(botToken, chatId, text) {
+async function sendTelegramToChat(botToken, chatId, text, timeoutMs) {
   try {
     const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
@@ -266,18 +253,18 @@ async function sendTelegramToChat(botToken, chatId, text) {
     }
     return { ok: true, chatId };
   } catch (err) {
-    return { ok: false, chatId, error: err.message || 'Gagal menghubungi API Telegram' };
+    return { ok: false, chatId, error: networkErrorText(err) };
   }
 }
 
-async function sendTelegramMessage(text) {
+async function sendTelegramMessage(text, timeoutMs = TELEGRAM_TIMEOUT_MS) {
   const recipients = normalizeRecipients(telegramConfig.recipients, telegramConfig.chatId);
   if (!telegramConfig.botToken || recipients.length === 0) {
     return { ok: false, error: 'Bot Token atau akun Telegram tujuan belum diisi.', sentCount: 0, total: 0, failed: [] };
   }
 
   const results = await Promise.all(
-    recipients.map((r) => sendTelegramToChat(telegramConfig.botToken, r.chatId, text))
+    recipients.map((r) => sendTelegramToChat(telegramConfig.botToken, r.chatId, text, timeoutMs))
   );
 
   const succeeded = results.filter((r) => r.ok);
@@ -1410,7 +1397,7 @@ app.post('/api/telegram', requireAuth, requireRole('owner'), async (req, res) =>
     if (!check.ok) {
       return res.status(400).json({
         ok: false,
-        error: `Bot Token tidak dapat terhubung: ${check.error}`,
+        error: check.error,
       });
     }
     nextBotUsername = check.username;
@@ -1462,7 +1449,8 @@ app.get('/api/telegram/verify', requireAuth, requireRole('owner'), async (_req, 
 
 app.post('/api/telegram/test', requireAuth, requireRole('owner'), async (_req, res) => {
   const result = await sendTelegramMessage(
-    '🌿 <b>Tes Notifikasi Anggrek Astuti</b>\nKoneksi Bot Telegram ke server greenhouse berhasil!'
+    '🌿 <b>Tes Notifikasi Anggrek Astuti</b>\nKoneksi Bot Telegram ke server greenhouse berhasil!',
+    process.env.VERCEL ? TELEGRAM_TIMEOUT_MS : 15_000
   );
   if (!result.ok) {
     return res.status(400).json({ ok: false, error: result.error });
