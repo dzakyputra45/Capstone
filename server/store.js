@@ -1,12 +1,19 @@
 import crypto from 'crypto';
 import { assignUsernames } from './account.js';
 import { dayKey } from './clock.js';
+import { pruneAttempts } from './login-guard.js';
+import { publicError, sha256 } from './security.js';
 
 export const MIN_PASSWORD_LEN = 10;
 export const MAX_PASSWORD_LEN = 32;
 export const BLOWER_TOTAL_KW = 0.72; // Estimasi 4 unit blower x 180W
 
+/** Tertulis di README yang publik, jadi tidak boleh dipakai di internet */
+export const PUBLIC_DEFAULT_PASSWORD = 'AnggrekAstuti123!';
+
 const KEEP_DAYS = 800;
+
+export const ROLES = ['owner', 'pegawai'];
 
 export function hashPassword(plain, existingSalt = null) {
   const salt = existingSalt || crypto.randomBytes(16).toString('hex');
@@ -28,26 +35,26 @@ export function verifyPassword(plain, storedHash) {
 function seedPassword() {
   const fromEnv = process.env.DEFAULT_DEMO_PASSWORD;
   if (fromEnv) {
+    if (process.env.VERCEL && fromEnv === PUBLIC_DEFAULT_PASSWORD) {
+      throw publicError('DEFAULT_DEMO_PASSWORD tidak boleh memakai sandi bawaan yang tertulis di GitHub');
+    }
     if (fromEnv.length < MIN_PASSWORD_LEN || fromEnv.length > MAX_PASSWORD_LEN) {
-      throw new Error(`DEFAULT_DEMO_PASSWORD harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`);
+      throw publicError(`DEFAULT_DEMO_PASSWORD harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`);
     }
     return fromEnv;
   }
   if (process.env.VERCEL) {
-    throw new Error(
+    throw publicError(
       `Isi environment variable DEFAULT_DEMO_PASSWORD (${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter) di Vercel, lalu deploy ulang. Sandi ini dipakai untuk akun pertama.`
     );
   }
-  return 'AnggrekAstuti123!';
+  return PUBLIC_DEFAULT_PASSWORD;
 }
 
 function createDefaultUsers() {
   const defaultHash = hashPassword(seedPassword());
-  return [
-    { id: 'u-1', name: 'Astuti', username: 'owner', role: 'owner', isActive: true, createdAt: '2026-01-01T08:00:00.000Z', passwordHash: defaultHash },
-    { id: 'u-2', name: 'Budi', username: 'budi', role: 'operator', isActive: true, createdAt: '2026-02-15T09:30:00.000Z', passwordHash: defaultHash },
-    { id: 'u-3', name: 'Siti', username: 'siti', role: 'pengamat', isActive: true, createdAt: '2026-03-10T14:20:00.000Z', passwordHash: defaultHash },
-  ];
+  // Hanya owner; akun pegawai dibuat owner lewat menu Kelola Pengguna
+  return [{ id: 'u-1', name: 'Astuti', username: 'owner', role: 'owner', isActive: true, createdAt: '2026-01-01T08:00:00.000Z', passwordHash: defaultHash }];
 }
 
 function createDefaultDb() {
@@ -84,7 +91,6 @@ function createDefaultDb() {
     },
     telegramCooldowns: { tempHigh: 0, sensorOff: 0 },
     dailyTelemetry: {},
-    users: createDefaultUsers(),
     invites: {},
     sessions: {},
     failedLogins: {},
@@ -95,7 +101,7 @@ function createDefaultDb() {
       protocol: 'HTTP REST',
       telemetryEndpoint: '/api/telemetry',
       heartbeatEndpoint: '/api/heartbeat',
-      deviceKey: 'sec_esp32_' + crypto.randomBytes(6).toString('hex'),
+      deviceKey: 'sec_esp32_' + crypto.randomBytes(16).toString('hex'),
       // Di internet, kunci perangkat wajib sejak awal
       requireDeviceKey: Boolean(process.env.VERCEL),
       lastSeen: null,
@@ -119,14 +125,23 @@ const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
 /** Membentuk objek data kerja dari data yang tersimpan (atau data awal kalau belum ada). */
 export function hydrateDb(core) {
   const defaults = createDefaultDb();
-  if (!core) return defaults;
+  // Akun awal hanya dibuat kalau belum ada data sama sekali
+  if (!core) return { ...defaults, users: createDefaultUsers() };
 
   assignUsernames([...(core.users || []), ...Object.values(core.invites || {})]);
+
+  // Peran lama (operator, pengamat) sekarang menjadi pegawai
+  for (const record of [...(core.users || []), ...Object.values(core.invites || {})]) {
+    if (record.role !== 'owner') record.role = 'pegawai';
+  }
 
   const now = Date.now();
   const sessions = {};
   for (const [token, sess] of Object.entries(isObject(core.sessions) ? core.sessions : {})) {
-    if (new Date(sess.expiresAt).getTime() >= now) sessions[token] = sess;
+    if (!(new Date(sess.expiresAt).getTime() >= now)) continue;
+    // Sesi lama disimpan dengan token aslinya; ubah menjadi hash
+    const { token: _token, email: _email, ...rest } = sess;
+    sessions[token.startsWith('sess_') ? sha256(token) : token] = rest;
   }
   const oldestDay = dayKey(new Date(now - KEEP_DAYS * 86_400_000));
   const dailyTelemetry = {};
@@ -143,10 +158,10 @@ export function hydrateDb(core) {
     live: { ...defaults.live, ...(core.live || {}) },
     telegramCooldowns: { ...defaults.telegramCooldowns, ...(core.telegramCooldowns || {}) },
     dailyTelemetry,
-    users: Array.isArray(core.users) && core.users.length > 0 ? core.users : defaults.users,
+    users: Array.isArray(core.users) && core.users.length > 0 ? core.users : createDefaultUsers(),
     invites: isObject(core.invites) ? core.invites : {},
     sessions,
-    failedLogins: isObject(core.failedLogins) ? core.failedLogins : {},
+    failedLogins: pruneAttempts(isObject(core.failedLogins) ? core.failedLogins : {}),
     device: { ...defaults.device, ...(core.device || {}) },
     pendingAudit: [],
   };

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSession } from './useSession';
-import { MIN_PASSWORD_LEN, MAX_PASSWORD_LEN } from '../../lib/api';
+import { MAX_PASSWORD_LEN } from '../../lib/api';
 import { PasswordInput } from './PasswordInput';
 import styles from './LoginPage.module.css';
 
@@ -26,8 +26,8 @@ export const LoginPage: React.FC = () => {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (password.length < MIN_PASSWORD_LEN || password.length > MAX_PASSWORD_LEN) {
-      setErrorMsg(`Sandi harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter.`);
+    if (password.length > MAX_PASSWORD_LEN) {
+      setErrorMsg(`Sandi maksimal ${MAX_PASSWORD_LEN} karakter.`);
       return;
     }
 
@@ -87,6 +87,8 @@ export const LoginPage: React.FC = () => {
               value={password}
               onChange={setPassword}
               autoComplete="current-password"
+              minLength={1}
+              placeholder="Masukkan sandi"
             />
           </div>
 

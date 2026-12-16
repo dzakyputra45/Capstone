@@ -10,16 +10,17 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "node test-rules.ts && node --test server/*.test.js",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "data:periksa": "node --env-file-if-exists=.env.local server/pindah-data.js periksa",
+    "data:kirim": "node --env-file-if-exists=.env.local server/pindah-data.js kirim",
+    "data:unduh": "node --env-file-if-exists=.env.local server/pindah-data.js unduh"
   },
   "dependencies": {
     "@upstash/redis": "^1.41.1",
-    "cors": "^2.8.6",
     "express": "^5.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5",
-    "vite-plugin-pwa": "^2.0.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
@@ -30,7 +31,8 @@
     "@vitejs/plugin-react": "^6.1.2",
     "oxlint": "^1.90.0",
     "typescript": "~7.0.2",
-    "vite": "^8.3.6"
+    "vite": "^8.3.6",
+    "vite-plugin-pwa": "^2.0.0"
   },
   "engines": {
     "node": "22.x"

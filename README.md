@@ -5,7 +5,7 @@ Aplikasi web PWA untuk memantau suhu & kelembapan greenhouse anggrek secara real
 ## Arsitektur Singkat
 
 - **Frontend (`src/`)**: React 19 + TypeScript + Vite + Zustand + Vite PWA.
-- **Backend (`server/`)**: Express 5 dengan penyimpanan file JSON (`server/data/db.json`) di komputer sendiri atau Redis (Upstash) di Vercel, autentikasi token sesi (`scrypt`), kontrol akses RBAC (`owner`, `operator`, `pengamat`), serta integrasi Telegram Bot API.
+- **Backend (`server/`)**: Express 5 dengan penyimpanan file JSON (`server/data/db.json`) di komputer sendiri atau Redis (Upstash) di Vercel, autentikasi token sesi (`scrypt`), kontrol akses RBAC (`owner`, `pegawai`), serta integrasi Telegram Bot API.
 - **Mikrokontroler (`esp32/`)**: Kode ESP32 untuk sensor SHT30 dan relay 4 blower.
 
 ## Cara Menjalankan (Development)
@@ -39,8 +39,8 @@ Server backend (`server/index.js`) akan otomatis melayani hasil build statis dar
 | Peran | Username | Sandi Awal |
 | :--- | :--- | :--- |
 | **Owner** | `owner` | `AnggrekAstuti123!` |
-| **Operator** | `budi` | `AnggrekAstuti123!` |
-| **Pengamat** | `siti` | `AnggrekAstuti123!` |
+
+Akun pegawai dibuat owner lewat **Kelola Pengguna → Undang Pegawai**. Pegawai bisa mengendalikan blower dan timer, tetapi tidak bisa mengubah ambang atau mengelola akun.
 
 *(Segera ubah sandi setelah login pertama atau set environment variable `DEFAULT_DEMO_PASSWORD` sebelum inisialisasi awal. Di Vercel, variabel ini wajib diisi: sandi bawaan di atas tidak dipakai.)*
 
@@ -52,23 +52,37 @@ Server backend (`server/index.js`) akan otomatis melayani hasil build statis dar
 
 ## Deploy ke Vercel
 
-1. Unggah proyek ke GitHub, lalu di vercel.com pilih **Add New → Project** dan impor repositorinya. Framework (Vite) terdeteksi otomatis.
-2. Buka tab **Storage**, buat **Upstash Redis** dari Marketplace (pilih region **Singapore**), dan hubungkan ke proyek ini. Pilih paket bayar sesuai pemakaian, karena paket gratis (500 ribu perintah per bulan) tidak cukup. Variabel koneksinya terisi otomatis.
-3. Di **Settings → Environment Variables**, isi:
+**Sebelum mulai**, di aplikasi lokal: ganti sandi semua akun (sandi bawaan tertulis di repo ini), lalu ganti token bot Telegram lewat `/revoke` di @BotFather dan simpan token barunya di menu Notifikasi.
+
+1. **Buat proyek.** Di vercel.com pilih **Add New → Project**, lalu impor repositori ini. Deploy pertama akan menampilkan pesan "Database belum dihubungkan"; itu wajar.
+2. **Buat database.** Buka tab **Storage**, buat **Upstash Redis** (region **Singapore**), dan sambungkan ke proyek **hanya untuk environment Production**, supaya deploy percobaan tidak mengubah data asli. Paket gratis (500 ribu perintah per bulan) tidak cukup; pilih bayar sesuai pemakaian.
+3. **Isi Settings → Environment Variables**, juga hanya untuk Production:
 
 | Variabel | Wajib | Isi |
 | :--- | :--- | :--- |
-| `DEFAULT_DEMO_PASSWORD` | Ya | 10–32 karakter. Sandi awal untuk akun owner, Budi, dan Siti. |
 | `RESET_KEY` | Disarankan | Minimal 16 karakter acak. Dipakai owner untuk lupa sandi dari internet. |
 | `CRON_SECRET` | Disarankan | Minimal 16 karakter acak. Mengamankan pengecekan alat offline tiap 15 menit. |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Tidak | Bisa juga diisi lewat menu Notifikasi setelah login. |
+| `DEFAULT_DEMO_PASSWORD` | Hanya jika data lokal tidak dipindah | 10–32 karakter. Sandi awal untuk satu akun `owner`. |
 | `APP_TIMEZONE` | Tidak | Bawaan `Asia/Jakarta`. |
 
    Membuat teks acak: `node -e "console.log(require('crypto').randomBytes(18).toString('base64url'))"`
 
-4. **Deploy**, lalu buka `https://NAMA-PROYEK.vercel.app/api/state`. Kalau muncul JSON, server berjalan. Masuk dengan `owner` dan sandi dari `DEFAULT_DEMO_PASSWORD`.
-5. Di **Pengaturan → Perangkat IoT**, salin **Kunci Perangkat**. Di Vercel, kunci ini sudah wajib sejak awal.
-6. Di `esp32/greenhouse_esp32/secrets.h`, isi `serverUrl` dengan `https://NAMA-PROYEK.vercel.app/api/telemetry` dan `deviceKey` dengan kunci tadi, lalu upload ke ESP32.
+4. **Pindahkan data dari laptop.** Salin `.env.example` menjadi `.env.local`, isi dari tab Storage di Vercel, lalu:
+   ```bash
+   npm run data:periksa   # memeriksa saja, tidak mengirim apa pun
+   npm run data:kirim     # mengirim; tidak pernah menimpa database yang sudah berisi
+   ```
+   Akun, sandi, ambang, laporan, grafik, log, dan pengaturan Telegram ikut pindah. Semua orang perlu masuk ulang.
+5. **Deploy ulang**, lalu buka `https://NAMA-PROYEK.vercel.app/api/state`. Kalau muncul JSON berisi suhu, server berjalan.
+6. **ESP32:** di `esp32/greenhouse_esp32/secrets.h`, ganti `serverUrl` menjadi `https://NAMA-PROYEK.vercel.app/api/telemetry` lalu upload. Kunci alatnya tetap sama.
+
+Cadangkan data online sesekali dengan `npm run data:unduh` (tersimpan di `server/data/`, tidak ikut Git).
+
+### Keamanan
+
+- Di Vercel, kunci alat ESP32 selalu wajib dan sandi bawaan selalu ditolak.
+- Sandi dan token masuk hanya disimpan sebagai hash. Tebakan sandi dikunci 15 menit setelah 5 kali salah dari alamat yang sama.
+- `server/security.test.js` mencoba hal yang seharusnya ditolak. Jalankan `npm test` setiap kali mengubah server.
 
 ### Perbedaan dengan di laptop sendiri
 

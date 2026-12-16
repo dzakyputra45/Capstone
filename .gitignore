@@ -32,3 +32,7 @@ esp32/**/secrets.h
 
 # Vercel
 .vercel
+
+# Rahasia lingkungan
+.env*
+!.env.example

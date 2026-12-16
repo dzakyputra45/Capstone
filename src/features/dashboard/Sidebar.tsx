@@ -300,7 +300,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div className={styles.userInfo}>
               <span className={styles.userName}>{user?.name || 'Pengguna'}</span>
-              <span className={styles.userRole}>{user?.role || 'Operator'}</span>
+              <span className={styles.userRole}>{user?.role || 'Pegawai'}</span>
             </div>
           </div>
 

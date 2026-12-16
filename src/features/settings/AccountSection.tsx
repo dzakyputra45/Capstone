@@ -97,7 +97,6 @@ export const AccountSection: React.FC = () => {
             type="password"
             value={currentPass}
             onChange={(e) => setCurrentPass(e.target.value)}
-            minLength={MIN_PASSWORD_LEN}
             maxLength={MAX_PASSWORD_LEN}
             style={{
               width: '100%',

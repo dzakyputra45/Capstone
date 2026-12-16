@@ -412,12 +412,7 @@
   color: var(--gt);
 }
 
-.badgeOperator {
+.badgePegawai {
   background: rgba(22, 101, 52, 0.12);
   color: var(--ok);
-}
-
-.badgePengamat {
-  background: rgba(75, 85, 99, 0.12);
-  color: var(--mute);
 }

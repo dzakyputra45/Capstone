@@ -23,7 +23,7 @@ assert('Ambang bebas: di luar 15-40, selisih kecil, dan desimal diterima', accep
 assert('Ambang atas yang sama atau lebih rendah dari ambang bawah ditolak', !acceptsThreshold(25, 25) && !acceptsThreshold(20, 25));
 assert('Ambang di luar rentang ukur sensor ditolak', !acceptsThreshold(126, 25) && !acceptsThreshold(30, -41));
 
-assert('Pesan pembatasan role tersedia', Boolean(getRestrictedReason('canManageUsers', 'operator')));
+assert('Pesan pembatasan role tersedia', Boolean(getRestrictedReason('canManageUsers', 'pegawai')));
 
 // 2. Zod Validasi Timer
 try {
@@ -49,15 +49,10 @@ try {
 }
 
 // 4. RBAC Otorisasi
-const pengamatPerms = getRolePermissions('pengamat');
-assert('Pengamat TIDAK boleh kontrol manual/timer', !pengamatPerms.canControlManualAndTimer);
-assert('Pengamat TIDAK boleh atur ambang/auto', !pengamatPerms.canConfigureAutoAndThresholds);
-assert('Pengamat TIDAK boleh kelola user', !pengamatPerms.canManageUsers);
-
-const operatorPerms = getRolePermissions('operator');
-assert('Operator BOLEH kontrol manual/timer', operatorPerms.canControlManualAndTimer);
-assert('Operator TIDAK boleh atur ambang/auto', !operatorPerms.canConfigureAutoAndThresholds);
-assert('Operator TIDAK boleh kelola user', !operatorPerms.canManageUsers);
+const pegawaiPerms = getRolePermissions('pegawai');
+assert('Pegawai BOLEH kontrol manual/timer', pegawaiPerms.canControlManualAndTimer);
+assert('Pegawai TIDAK boleh atur ambang/auto', !pegawaiPerms.canConfigureAutoAndThresholds);
+assert('Pegawai TIDAK boleh kelola user', !pegawaiPerms.canManageUsers);
 
 const ownerPerms = getRolePermissions('owner');
 assert('Owner memiliki seluruh hak akses', ownerPerms.canManageUsers && ownerPerms.canConfigureAutoAndThresholds && ownerPerms.canControlManualAndTimer);

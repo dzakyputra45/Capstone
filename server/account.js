@@ -38,6 +38,7 @@ const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 // Alamat IP saja tidak cukup: permintaan HP lewat proxy Vite, dan permintaan dari
 // situs lain yang dibuka di laptop, juga terlihat datang dari 127.0.0.1.
 export function isServerComputer(req) {
+  if (process.env.VERCEL) return false;
   const { host = '', origin, forwarded } = req.headers;
   if (!LOOPBACK.has(req.socket.remoteAddress)) return false;
   if (forwarded || req.headers['x-forwarded-for']) return false;

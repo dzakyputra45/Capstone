@@ -53,11 +53,31 @@ test('akun lama mendapat username dari bagian depan email, tanpa bentrok', () =>
   assert.equal(records[1].email, 'budi@a.id', 'email lama tidak dihapus');
 });
 
+test('data yang sudah berisi akun tidak membutuhkan sandi awal di Vercel', () => {
+  process.env.VERCEL = '1';
+  try {
+    assert.equal(hydrateDb({ users: [{ id: 'u-1', username: 'owner' }] }).users.length, 1);
+    assert.throws(() => hydrateDb(null), /DEFAULT_DEMO_PASSWORD/);
+  } finally {
+    delete process.env.VERCEL;
+  }
+});
+
 test('data tersimpan yang masih memakai email tetap bisa dibaca', () => {
   const core = { users: [{ id: 'u-1', email: 'owner@anggrekastuti.id', passwordHash: 'x' }], invites: { t: { email: 'sri@a.id' } } };
   const db = hydrateDb(core);
   assert.equal(db.users[0].username, 'owner');
   assert.equal(db.users[0].passwordHash, 'x');
   assert.equal(db.invites.t.username, 'sri');
-  assert.deepEqual(hydrateDb(null).users.map((u) => u.username), ['owner', 'budi', 'siti']);
+  assert.deepEqual(hydrateDb(null).users.map((u) => u.username), ['owner']);
+});
+
+test('hanya ada peran owner dan pegawai; peran lama menjadi pegawai', () => {
+  const core = {
+    users: [{ id: 'a', username: 'owner', role: 'owner' }, { id: 'b', username: 'budi', role: 'operator' }, { id: 'c', username: 'siti', role: 'pengamat' }],
+    invites: { t: { username: 'sri', role: 'operator' } },
+  };
+  const db = hydrateDb(core);
+  assert.deepEqual(db.users.map((u) => u.role), ['owner', 'pegawai', 'pegawai']);
+  assert.equal(db.invites.t.role, 'pegawai');
 });

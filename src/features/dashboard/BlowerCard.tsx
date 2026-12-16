@@ -7,7 +7,7 @@ import styles from './BlowerCard.module.css';
 
 export const BlowerCard: React.FC = () => {
   const { user } = useSession();
-  const canControl = user?.role === 'owner' || user?.role === 'operator';
+  const canControl = Boolean(user); // Owner dan pegawai sama-sama boleh
   const canEditThresholds = user?.role === 'owner';
   const mode = useDashboardStore((s) => s.mode);
   const setMode = useDashboardStore((s) => s.setMode);
@@ -120,28 +120,12 @@ export const BlowerCard: React.FC = () => {
             className={`${styles.segmentBtn} ${mode === m ? styles.segmentActive : ''}`}
             onClick={() => canControl && setMode(m)}
             disabled={!canControl}
-            title={!canControl ? 'Hanya Owner dan Operator yang dapat mengubah mode' : undefined}
+            title={!canControl ? 'Masuk untuk mengubah mode' : undefined}
           >
             {m === 'auto' ? 'Otomatis' : m === 'manual' ? 'Manual' : 'Timer'}
           </button>
         ))}
       </div>
-
-      {!canControl && (
-        <div
-          style={{
-            padding: '8px 12px',
-            borderRadius: 10,
-            backgroundColor: 'var(--soft)',
-            border: '1px solid var(--line)',
-            fontSize: 12,
-            color: 'var(--mute)',
-            fontWeight: 600,
-          }}
-        >
-          Mode Pengamat: Hanya dapat memantau. Kontrol blower khusus Owner &amp; Operator.
-        </div>
-      )}
 
       {/* Status Row with Spring Switch */}
       <div className={styles.statusRow}>
@@ -159,7 +143,7 @@ export const BlowerCard: React.FC = () => {
           aria-label="Toggle Blower Manual"
           title={
             !canControl
-              ? 'Khusus Owner & Operator'
+              ? 'Masuk untuk mengendalikan'
               : !espOnline
               ? 'ESP32 offline'
               : mode !== 'manual'

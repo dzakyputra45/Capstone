@@ -4,7 +4,7 @@ export const passwordSchema = z
   .string()
   .min(10, 'Sandi minimal 10 karakter');
 
-export const roleSchema = z.enum(['owner', 'operator', 'pengamat']);
+export const roleSchema = z.enum(['owner', 'pegawai']);
 export type Role = z.infer<typeof roleSchema>;
 
 export const modeSchema = z.enum(['auto', 'manual', 'timer']);

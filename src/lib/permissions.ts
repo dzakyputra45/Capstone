@@ -20,20 +20,11 @@ export function getRolePermissions(role: Role): Permissions {
         canManageUsers: true,
         canManageDevicesAndAudit: true,
       };
-    case 'operator':
-      return {
-        canViewDashboard: true,
-        canControlManualAndTimer: true,
-        canConfigureAutoAndThresholds: false,
-        canManagePersonalNotifications: true,
-        canManageUsers: false,
-        canManageDevicesAndAudit: false,
-      };
-    case 'pengamat':
+    case 'pegawai':
     default:
       return {
         canViewDashboard: true,
-        canControlManualAndTimer: false,
+        canControlManualAndTimer: true,
         canConfigureAutoAndThresholds: false,
         canManagePersonalNotifications: true,
         canManageUsers: false,
@@ -48,9 +39,6 @@ export function getRestrictedReason(action: keyof Permissions, role: Role): stri
 
   if (action === 'canConfigureAutoAndThresholds') {
     return 'Hanya owner yang dapat mengubah ambang dan mode otomatis';
-  }
-  if (action === 'canControlManualAndTimer') {
-    return 'Pengamat hanya dapat memantau data';
   }
   if (action === 'canManageUsers' || action === 'canManageDevicesAndAudit') {
     return 'Hanya owner';

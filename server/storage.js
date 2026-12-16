@@ -3,6 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { publicError } from './security.js';
 
 const CHART_MAX = 1440; // 24 jam, 1 titik per menit
 const AUDIT_MAX = 500;
@@ -92,9 +93,7 @@ export function createRedisStorage(redis) {
       try {
         while (!(await redis.set(LOCK_KEY, token, { nx: true, px: LOCK_TTL_MS }))) {
           if (Date.now() >= deadline) {
-            const err = new Error('Server sedang sibuk, coba lagi sebentar');
-            err.code = 'LOCK_TIMEOUT';
-            throw err;
+            throw publicError('Server sedang sibuk, coba lagi sebentar', 'LOCK_TIMEOUT');
           }
           await sleep(40 + Math.random() * 40);
         }
@@ -128,6 +127,13 @@ export function createRedisStorage(redis) {
     async loadAudit() {
       return (await redis.lrange('aa:audit', 0, AUDIT_MAX - 1)).map((e) => (typeof e === 'string' ? JSON.parse(e) : e));
     },
+    /** Mengisi database yang masih kosong sekaligus. audit: terbaru di depan. */
+    async importAll({ core, chart, audit }) {
+      await redis.del('aa:chart', 'aa:audit');
+      for (let i = 0; i < chart.length; i += 200) await redis.rpush('aa:chart', ...chart.slice(i, i + 200));
+      for (let i = 0; i < audit.length; i += 200) await redis.rpush('aa:audit', ...audit.slice(i, i + 200));
+      await redis.set('aa:core', core); // terakhir: tanda bahwa isinya lengkap
+    },
     async pushAudit(entries) {
       if (entries.length === 0) return;
       await redis.lpush('aa:audit', ...[...entries].reverse());
@@ -149,7 +155,7 @@ export async function createStorage(filePath) {
     return createRedisStorage(new Redis(env));
   }
   if (process.env.VERCEL) {
-    throw new Error(
+    throw publicError(
       'Database belum dihubungkan. Di Vercel, buka Storage lalu sambungkan Upstash Redis ke proyek ini, kemudian deploy ulang.'
     );
   }

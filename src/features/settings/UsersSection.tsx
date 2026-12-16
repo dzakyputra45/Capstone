@@ -5,14 +5,12 @@ import styles from './UsersSection.module.css';
 
 const ROLE_LABELS: Record<Role, string> = {
   owner: 'Owner',
-  operator: 'Operator',
-  pengamat: 'Pengamat',
+  pegawai: 'Pegawai',
 };
 
 const roleBadgeClass: Record<Role, string> = {
   owner: styles.badgeOwner,
-  operator: styles.badgeOperator,
-  pengamat: styles.badgePengamat,
+  pegawai: styles.badgePegawai,
 };
 
 export const UsersSection: React.FC = () => {
@@ -23,7 +21,7 @@ export const UsersSection: React.FC = () => {
   const [showInviteForm, setShowInviteForm] = useState(false);
   const [inviteName, setInviteName] = useState('');
   const [inviteUsername, setInviteUsername] = useState('');
-  const [inviteRole, setInviteRole] = useState<Role>('operator');
+  const [inviteRole, setInviteRole] = useState<Role>('pegawai');
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [tempPass, setTempPass] = useState<{ userId: string; password: string } | null>(null);
@@ -156,8 +154,7 @@ export const UsersSection: React.FC = () => {
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value as Role)}
             >
-              <option value="operator">Operator — Kontrol blower & timer</option>
-              <option value="pengamat">Pengamat — Hanya baca & monitoring</option>
+              <option value="pegawai">Pegawai — Kontrol blower & timer</option>
               <option value="owner">Owner — Hak akses penuh</option>
             </select>
             <button type="submit" className={styles.submitBtn}>
@@ -216,8 +213,7 @@ export const UsersSection: React.FC = () => {
                 onChange={(e) => handleChangeRole(u.id, e.target.value as Role)}
               >
                 <option value="owner">Owner</option>
-                <option value="operator">Operator</option>
-                <option value="pengamat">Pengamat</option>
+                <option value="pegawai">Pegawai</option>
               </select>
 
               {u.role !== 'owner' && u.isActive && (

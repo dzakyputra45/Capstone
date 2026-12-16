@@ -4,7 +4,6 @@
 // ============================================================
 
 import express from 'express';
-import cors from 'cors';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -20,8 +19,11 @@ import {
   MIN_PASSWORD_LEN,
   MAX_PASSWORD_LEN,
   BLOWER_TOTAL_KW,
+  ROLES,
 } from './store.js';
 import { cleanUsername, generateTempPassword, isServerComputer, isValidUsername, USERNAME_RULE } from './account.js';
+import { clearFailures, lockedMinutes, loginLimits, recordFailure } from './login-guard.js';
+import { escapeHtml, logMessage, SECURITY_HEADERS, secretsMatch, sha256 } from './security.js';
 import { createStorage } from './storage.js';
 import { clockLabel, zonedParts } from './clock.js';
 import { advanceTimer } from './timer.js';
@@ -33,15 +35,19 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const TELEGRAM_CONFIG_PATH = path.join(__dirname, 'telegram-config.json');
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
-const DB_PATH = path.join(__dirname, 'data', 'db.json');
+const DB_PATH = process.env.DATA_FILE || path.join(__dirname, 'data', 'db.json');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
 // Di Vercel, alamat asli pengunjung ada di header X-Forwarded-For
 app.set('trust proxy', Boolean(process.env.VERCEL));
-app.use(cors());
-app.use(express.json());
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.set(SECURITY_HEADERS);
+  next();
+});
+app.use(express.json({ limit: '20kb' }));
 
 // ── Data per permintaan ─────────────────────────────────────
 // Di Vercel tidak ada memori yang bertahan antar permintaan, jadi setiap permintaan
@@ -161,7 +167,7 @@ function normalizeRecipients(input, fallbackChatId = '') {
     const cleanId = String(chatId || '').trim();
     if (!cleanId || seen.has(cleanId)) return;
     seen.add(cleanId);
-    list.push({ chatId: cleanId, label: String(label || '').trim() });
+    list.push({ chatId: cleanId.slice(0, 40), label: String(label || '').trim().slice(0, 40) });
   };
 
   if (Array.isArray(input)) {
@@ -222,7 +228,7 @@ const TELEGRAM_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 
 async function verifyTelegramBotToken(botToken) {
   try {
-    const res = await fetch(`https://api.telegram.org/bot${botToken}/getMe`);
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/getMe`, { signal: AbortSignal.timeout(5000) });
     const data = await res.json();
     if (!res.ok || !data.ok || !data.result) {
       return { ok: false, error: data.description || `Token ditolak Telegram (HTTP ${res.status})` };
@@ -241,6 +247,7 @@ async function sendTelegramToChat(botToken, chatId, text) {
   try {
     const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',
+      signal: AbortSignal.timeout(5000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
@@ -324,31 +331,18 @@ function sendTelegramAlert(type, text) {
 // ── Auth & RBAC Helpers ─────────────────────────────────────
 function extractToken(req) {
   const authHeader = req.headers.authorization || '';
-  if (authHeader.startsWith('Bearer ')) {
-    return authHeader.slice(7).trim();
-  }
-  if (typeof req.query?.token === 'string' && req.query.token.trim()) {
-    return req.query.token.trim();
-  }
-  return '';
+  return authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
 }
 
 function resolveSession(token) {
   if (!token) return null;
-  const sess = db.sessions[token];
-  if (!sess) return null;
-  if (new Date(sess.expiresAt).getTime() < Date.now()) {
-    delete db.sessions[token];
-    scheduleSaveDb();
-    return null;
-  }
+  // Data hanya menyimpan hash token, jadi data yang bocor tidak bisa dipakai untuk masuk
+  const key = sha256(token);
+  if (!Object.hasOwn(db.sessions, key)) return null;
+  const sess = db.sessions[key];
   const user = db.users.find((u) => u.id === sess.userId);
-  if (!user || !user.isActive) {
-    delete db.sessions[token];
-    scheduleSaveDb();
-    return null;
-  }
-  return { token, sess, user };
+  if (!user || !user.isActive) return null;
+  return { token, key, sess, user };
 }
 
 function requireAuth(req, res, next) {
@@ -478,8 +472,8 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
   const username = actorUser?.username || 'Sistem';
 
   if (action === 'set_mode') {
-    if (!['owner', 'operator'].includes(role)) {
-      return { status: 403, error: 'Hanya Owner atau Operator yang dapat mengubah mode blower' };
+    if (!ROLES.includes(role)) {
+      return { status: 403, error: 'Hanya Owner atau Pegawai yang dapat mengubah mode blower' };
     }
     const { mode } = payload;
     if (!['auto', 'manual', 'timer'].includes(mode)) {
@@ -495,8 +489,8 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
   }
 
   if (action === 'toggle_fan') {
-    if (!['owner', 'operator'].includes(role)) {
-      return { status: 403, error: 'Hanya Owner atau Operator yang dapat mengontrol blower' };
+    if (!ROLES.includes(role)) {
+      return { status: 403, error: 'Hanya Owner atau Pegawai yang dapat mengontrol blower' };
     }
     if (state.mode !== 'manual' || !state.espOnline) {
       return { status: 400, error: 'Blower hanya dapat diubah saat mode manual dan ESP online' };
@@ -507,15 +501,15 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     if (state.fanOn) {
       sendTelegramAlert(
         'fanOn',
-        `🌀 <b>Blower Menyala (Manual)</b>\nBlower dinyalakan secara manual oleh <b>${actorUser.name}</b>.`
+        `🌀 <b>Blower Menyala (Manual)</b>\nBlower dinyalakan secara manual oleh <b>${escapeHtml(actorUser.name)}</b>.`
       );
     }
     return { status: 200, body: { ok: true, fan: state.fanOn } };
   }
 
   if (action === 'set_timer_config') {
-    if (!['owner', 'operator'].includes(role)) {
-      return { status: 403, error: 'Hanya Owner atau Operator yang dapat mengatur timer' };
+    if (!ROLES.includes(role)) {
+      return { status: 403, error: 'Hanya Owner atau Pegawai yang dapat mengatur timer' };
     }
     const { timerType, timerOnHours, timerOffHours, timerSafety, timerSpeedMultiplier } = payload;
     if (timerType && ['once', 'cycle'].includes(timerType) && !state.timerRunning) {
@@ -541,8 +535,8 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
   }
 
   if (action === 'start_timer') {
-    if (!['owner', 'operator'].includes(role)) {
-      return { status: 403, error: 'Hanya Owner atau Operator yang dapat menjalankan timer' };
+    if (!ROLES.includes(role)) {
+      return { status: 403, error: 'Hanya Owner atau Pegawai yang dapat menjalankan timer' };
     }
     if (!state.espOnline) {
       return { status: 400, error: 'ESP32 offline, timer tidak dapat dijalankan' };
@@ -577,14 +571,14 @@ function executeCommand(action, payload, actorUser, clientIp = '127.0.0.1') {
     );
     sendTelegramAlert(
       'fanOn',
-      `⏱️ <b>Blower Menyala (Timer)</b>\nTimer ${state.timerType === 'once' ? 'Sekali' : 'Berulang'} dijalankan selama ${state.timerOnHours} jam oleh <b>${actorUser.name}</b>.`
+      `⏱️ <b>Blower Menyala (Timer)</b>\nTimer ${state.timerType === 'once' ? 'Sekali' : 'Berulang'} dijalankan selama ${state.timerOnHours} jam oleh <b>${escapeHtml(actorUser.name)}</b>.`
     );
     return { status: 200, body: { ok: true, fan: state.fanOn, timerRunning: true } };
   }
 
   if (action === 'stop_timer') {
-    if (!['owner', 'operator'].includes(role)) {
-      return { status: 403, error: 'Hanya Owner atau Operator yang dapat menghentikan timer' };
+    if (!ROLES.includes(role)) {
+      return { status: 403, error: 'Hanya Owner atau Pegawai yang dapat menghentikan timer' };
     }
     state.timerRunning = false;
     state.timerPhase = 'mati';
@@ -649,7 +643,7 @@ const storageReady = createStorage(DB_PATH)
   })
   .catch((err) => {
     storageError = err;
-    console.error('[Data]', err.message);
+    console.error('[Data]', logMessage(err));
   });
 
 const chartCache = { at: 0, data: [] };
@@ -693,18 +687,23 @@ async function persist() {
   await withTimeout(Promise.allSettled(pendingTasks), 6000);
 }
 
+function sendDataError(res, err) {
+  console.error('[Data]', logMessage(err));
+  res.status(503).json({ error: err.expose ? err.message : 'Data sedang tidak bisa dibuka. Coba lagi sebentar.' });
+}
+
 // write = true: antre dengan kunci penuh dan simpan perubahan sebelum membalas.
 // write = false: hanya membaca, tidak menyimpan apa pun.
 function guardData({ write }) {
   return async (_req, res, next) => {
     await storageReady;
-    if (storageError) return res.status(503).json({ error: storageError.message });
+    if (storageError) return sendDataError(res, storageError);
 
     let release;
     try {
       release = await storage.lock({ local: !write });
     } catch (err) {
-      return res.status(503).json({ error: err.message });
+      return sendDataError(res, err);
     }
 
     try {
@@ -712,8 +711,7 @@ function guardData({ write }) {
       if (write) reconcileEsp();
     } catch (err) {
       await release();
-      console.error('[Data] Gagal memuat:', err.message);
-      return res.status(503).json({ error: err.message });
+      return sendDataError(res, err);
     }
 
     let finishing = null;
@@ -723,7 +721,7 @@ function guardData({ write }) {
           if (write && save) await persist();
           return null;
         } catch (err) {
-          console.error('[Data] Gagal menyimpan:', err.message);
+          console.error('[Data] Gagal menyimpan:', logMessage(err));
           return err;
         } finally {
           await release();
@@ -758,7 +756,7 @@ app.get('/api/state', guardData({ write: false }), (_req, res) => {
 
 app.get('/api/chart', async (_req, res) => {
   await storageReady;
-  if (storageError) return res.status(503).json({ error: storageError.message });
+  if (storageError) return sendDataError(res, storageError);
   if (Date.now() - chartCache.at > CHART_CACHE_MS) {
     chartCache.data = await storage.loadChart();
     chartCache.at = Date.now();
@@ -770,6 +768,14 @@ app.get('/api/chart', async (_req, res) => {
 app.use('/api', guardData({ write: true }));
 
 // ── REST API: Auth, Users, Invites, Audit, Devices ──────────
+const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
+
+function rejectIfLocked(res, limits) {
+  const minutes = lockedMinutes(db.failedLogins, limits);
+  if (minutes === 0) return false;
+  res.status(429).json({ error: `Terlalu banyak percobaan. Coba lagi dalam ${minutes} menit.` });
+  return true;
+}
 
 app.post('/api/auth/login', (req, res) => {
   const { password, keepLoggedIn = true } = req.body || {};
@@ -779,39 +785,29 @@ app.post('/api/auth/login', (req, res) => {
   }
   const pass = String(password || '');
   const now = Date.now();
-
-  const failed = db.failedLogins[username] || { count: 0, lockUntil: 0 };
-  if (failed.lockUntil && failed.lockUntil > now) {
-    const waitMin = Math.ceil((failed.lockUntil - now) / 60000);
-    return res.status(429).json({ error: `Terlalu banyak percobaan. Coba lagi dalam ${waitMin} menit.` });
-  }
+  const limits = loginLimits(username, req.ip);
+  if (rejectIfLocked(res, limits)) return;
 
   const user = db.users.find((u) => u.username === username && u.isActive);
-  if (
-    !user ||
-    pass.length < MIN_PASSWORD_LEN ||
-    pass.length > MAX_PASSWORD_LEN ||
-    !verifyPassword(pass, user.passwordHash)
-  ) {
-    const nextCount = (failed.count || 0) + 1;
-    const lockUntil = nextCount >= 5 ? now + 15 * 60 * 1000 : 0;
-    db.failedLogins[username] = { count: nextCount, lockUntil };
+  // Sandi tetap dihitung walau akunnya tidak ada, supaya lama jawabannya tidak membocorkan daftar username
+  const passwordOk = pass.length <= MAX_PASSWORD_LEN && verifyPassword(pass, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !passwordOk) {
+    recordFailure(db.failedLogins, limits);
     scheduleSaveDb();
     return res.status(401).json({ error: 'Username atau sandi salah' });
   }
 
-  delete db.failedLogins[username];
+  clearFailures(db.failedLogins, limits);
 
   const days = keepLoggedIn ? 30 : 1;
   const token = 'sess_' + crypto.randomBytes(24).toString('hex');
   const expiresAt = new Date(now + days * 24 * 60 * 60 * 1000).toISOString();
 
-  db.sessions[token] = {
-    token,
+  db.sessions[sha256(token)] = {
     userId: user.id,
     createdAt: new Date(now).toISOString(),
     expiresAt,
-    userAgent: req.headers['user-agent'] || 'Unknown',
+    userAgent: String(req.headers['user-agent'] || 'Unknown').slice(0, 200),
   };
 
   appendAudit(db, user.username, 'LOGIN', 'Berhasil login ke aplikasi web', req.ip);
@@ -833,8 +829,8 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
 });
 
 app.post('/api/auth/logout', requireAuth, (req, res) => {
-  const { token, user } = req.auth;
-  delete db.sessions[token];
+  const { key, user } = req.auth;
+  delete db.sessions[key];
   appendAudit(db, user.username, 'LOGOUT', 'Keluar dari sesi', req.ip);
   scheduleSaveDb();
   res.json({ ok: true });
@@ -853,24 +849,28 @@ app.post('/api/auth/change-password', requireAuth, (req, res) => {
   }
 
   user.passwordHash = hashPassword(nextPass);
+  endSessions(user, req.auth.key);
   appendAudit(db, user.username, 'PASSWORD_CHANGE', 'Sandi akun berhasil diperbarui', req.ip);
   scheduleSaveDb();
   res.json({ ok: true, message: 'Sandi berhasil diubah.' });
 });
 
+/** Mengeluarkan akun dari semua perangkat, kecuali sesi `keepKey`. Mengembalikan jumlahnya. */
+function endSessions(user, keepKey = null) {
+  const keys = Object.keys(db.sessions).filter((key) => key !== keepKey && db.sessions[key].userId === user.id);
+  for (const key of keys) delete db.sessions[key];
+  return keys.length;
+}
+
 function setPassword(user, plain) {
   user.passwordHash = hashPassword(plain);
-  delete db.failedLogins[user.username];
-  for (const [tok, sess] of Object.entries(db.sessions)) {
-    if (sess.userId === user.id) delete db.sessions[tok];
-  }
+  endSessions(user);
 }
 
 // Lupa sandi tanpa kode. Boleh dari laptop server, atau dari mana saja dengan menyebutkan
 // RESET_KEY: kata sandi rahasia yang hanya diketahui pemilik proyek Vercel.
 const RESET_KEY = (process.env.RESET_KEY || '').length >= 16 ? process.env.RESET_KEY : '';
 if (process.env.RESET_KEY && !RESET_KEY) console.warn('[Auth] RESET_KEY diabaikan karena kurang dari 16 karakter');
-const digest = (value) => crypto.createHash('sha256').update(String(value)).digest();
 
 app.get('/api/auth/reset-password', (req, res) => {
   res.json({ allowed: isServerComputer(req), needsKey: Boolean(RESET_KEY) });
@@ -881,18 +881,14 @@ app.post('/api/auth/reset-password', (req, res) => {
     if (!RESET_KEY) {
       return res.status(403).json({ error: 'Sandi hanya bisa diubah dari laptop server. Pegawai: minta owner membuat sandi sementara.' });
     }
-    const now = Date.now();
-    const guard = db.failedLogins['#reset-key'] || { count: 0, lockUntil: 0 };
-    if (guard.lockUntil > now) {
-      return res.status(429).json({ error: `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil((guard.lockUntil - now) / 60000)} menit.` });
-    }
-    if (!crypto.timingSafeEqual(digest(req.body?.resetKey ?? ''), digest(RESET_KEY))) {
-      const count = guard.count + 1;
-      db.failedLogins['#reset-key'] = { count, lockUntil: count >= 5 ? now + 15 * 60 * 1000 : 0 };
+    const limits = loginLimits('#kunci-reset', req.ip);
+    if (rejectIfLocked(res, limits)) return;
+    if (!secretsMatch(req.body?.resetKey, RESET_KEY)) {
+      recordFailure(db.failedLogins, limits);
       scheduleSaveDb();
       return res.status(403).json({ error: 'Kunci reset salah' });
     }
-    delete db.failedLogins['#reset-key'];
+    clearFailures(db.failedLogins, limits);
   }
 
   const nextPass = String(req.body?.newPass || '');
@@ -910,14 +906,8 @@ app.post('/api/auth/reset-password', (req, res) => {
 });
 
 app.post('/api/auth/revoke-others', requireAuth, (req, res) => {
-  const { token, user } = req.auth;
-  let revokedCount = 0;
-  for (const [sessToken, sess] of Object.entries(db.sessions)) {
-    if (sessToken !== token && sess.userId === user.id) {
-      delete db.sessions[sessToken];
-      revokedCount += 1;
-    }
-  }
+  const { key, user } = req.auth;
+  const revokedCount = endSessions(user, key);
   appendAudit(db, user.username, 'REVOKE_SESSIONS', `Mencabut ${revokedCount} sesi di perangkat lain`, req.ip);
   scheduleSaveDb();
   res.json({ ok: true, revokedCount });
@@ -930,7 +920,7 @@ app.get('/api/users', requireAuth, requireRole('owner'), (_req, res) => {
 
 app.post('/api/users/invite', requireAuth, requireRole('owner'), (req, res) => {
   const { name, role } = req.body || {};
-  const cleanName = String(name || '').trim();
+  const cleanName = String(name || '').trim().slice(0, 60);
   const username = cleanUsername(req.body?.username);
 
   if (!cleanName) {
@@ -939,7 +929,7 @@ app.post('/api/users/invite', requireAuth, requireRole('owner'), (req, res) => {
   if (!isValidUsername(username)) {
     return res.status(400).json({ error: USERNAME_RULE });
   }
-  if (!['owner', 'operator', 'pengamat'].includes(role)) {
+  if (!ROLES.includes(role)) {
     return res.status(400).json({ error: 'Peran tidak valid' });
   }
   if (db.users.some((u) => u.username === username)) {
@@ -963,8 +953,13 @@ app.post('/api/users/invite', requireAuth, requireRole('owner'), (req, res) => {
   res.json({ ok: true, token, path: `/undangan/${token}` });
 });
 
+// Hanya token yang benar-benar dibuat owner; nama bawaan JavaScript seperti __proto__ bukan undangan
+function findInvite(token) {
+  return Object.hasOwn(db.invites, token) ? db.invites[token] : null;
+}
+
 app.get('/api/invites/:token', (req, res) => {
-  const inv = db.invites[req.params.token];
+  const inv = findInvite(req.params.token);
   if (!inv) {
     return res.status(404).json({ error: 'Tautan undangan tidak ditemukan atau sudah tidak berlaku.' });
   }
@@ -983,7 +978,7 @@ app.get('/api/invites/:token', (req, res) => {
 });
 
 app.post('/api/invites/:token/accept', (req, res) => {
-  const inv = db.invites[req.params.token];
+  const inv = findInvite(req.params.token);
   if (!inv) {
     return res.status(404).json({ error: 'Tautan undangan tidak ditemukan.' });
   }
@@ -1032,11 +1027,7 @@ app.patch('/api/users/:id/toggle', requireAuth, requireRole('owner'), (req, res)
   }
   target.isActive = !target.isActive;
   if (!target.isActive) {
-    for (const [tok, sess] of Object.entries(db.sessions)) {
-      if (sess.userId === target.id) {
-        delete db.sessions[tok];
-      }
-    }
+    endSessions(target);
   }
   appendAudit(db, req.auth.user.username, target.isActive ? 'ENABLE_USER' : 'DISABLE_USER', `Status ${target.username} diubah`, req.ip);
   scheduleSaveDb();
@@ -1064,7 +1055,7 @@ app.patch('/api/users/:id/role', requireAuth, requireRole('owner'), (req, res) =
   if (!target) {
     return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
   }
-  if (!['owner', 'operator', 'pengamat'].includes(role)) {
+  if (!ROLES.includes(role)) {
     return res.status(400).json({ error: 'Peran tidak valid' });
   }
   if (target.role === 'owner' && role !== 'owner') {
@@ -1088,6 +1079,7 @@ app.get('/api/devices', requireAuth, requireRole('owner'), (_req, res) => {
   res.json({
     device: {
       ...db.device,
+      requireDeviceKey: deviceKeyRequired(),
       espOnline: state.espOnline,
       sensorOk: state.sensorOk,
       lastSeen: state.lastDataTimestamp ? new Date(state.lastDataTimestamp).toISOString() : db.device.lastSeen,
@@ -1096,7 +1088,7 @@ app.get('/api/devices', requireAuth, requireRole('owner'), (_req, res) => {
 });
 
 app.post('/api/devices/rotate-key', requireAuth, requireRole('owner'), (req, res) => {
-  db.device.deviceKey = 'sec_esp32_' + crypto.randomBytes(6).toString('hex');
+  db.device.deviceKey = 'sec_esp32_' + crypto.randomBytes(16).toString('hex');
   appendAudit(db, req.auth.user.username, 'ROTATE_DEVICE_KEY', 'Kunci rahasia ESP32 diputar', req.ip);
   scheduleSaveDb();
   res.json({ ok: true, deviceKey: db.device.deviceKey });
@@ -1104,6 +1096,9 @@ app.post('/api/devices/rotate-key', requireAuth, requireRole('owner'), (req, res
 
 app.patch('/api/devices/security', requireAuth, requireRole('owner'), (req, res) => {
   const { requireDeviceKey } = req.body || {};
+  if (process.env.VERCEL && !requireDeviceKey) {
+    return res.status(400).json({ error: 'Di internet, kunci perangkat selalu wajib' });
+  }
   db.device.requireDeviceKey = Boolean(requireDeviceKey);
   appendAudit(
     db,
@@ -1118,10 +1113,14 @@ app.patch('/api/devices/security', requireAuth, requireRole('owner'), (req, res)
 
 // ── REST API: ESP32 Telemetry & Heartbeat ───────────────────
 
+// Di internet kunci selalu wajib, apa pun pengaturan yang tersimpan
+function deviceKeyRequired() {
+  return Boolean(process.env.VERCEL) || Boolean(db.device.requireDeviceKey);
+}
+
 function checkDeviceKeyIfRequired(req, res) {
-  if (!db.device.requireDeviceKey) return true;
-  const provided = req.headers['x-device-key'];
-  if (provided !== db.device.deviceKey) {
+  if (!deviceKeyRequired()) return true;
+  if (!secretsMatch(req.headers['x-device-key'], db.device.deviceKey)) {
     res.status(401).json({ error: 'Header x-device-key tidak valid atau tidak disertakan' });
     return false;
   }
@@ -1388,9 +1387,12 @@ app.post('/api/telegram', requireAuth, requireRole('owner'), async (req, res) =>
     botName: nextBotName,
     recipients: nextRecipients,
     enabled: typeof enabled === 'boolean' ? enabled : telegramConfig.enabled,
-    preferences: preferences
-      ? { ...telegramConfig.preferences, ...preferences }
-      : telegramConfig.preferences,
+    preferences: Object.fromEntries(
+      Object.entries({ ...DEFAULT_TELEGRAM_CONFIG.preferences, ...telegramConfig.preferences }).map(([key, value]) => [
+        key,
+        typeof preferences?.[key] === 'boolean' ? preferences[key] : value,
+      ])
+    ),
   };
   saveTelegramConfig(telegramConfig);
   appendAudit(db, req.auth.user.username, 'TELEGRAM_CONFIG', 'Konfigurasi Bot Telegram diperbarui', req.ip);
@@ -1433,10 +1435,14 @@ app.post('/api/telegram/test', requireAuth, requireRole('owner'), async (_req, r
 // walau tidak ada yang membuka dashboard.
 app.get('/api/cron/check-esp', (req, res) => {
   const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+  if (!secret || !secretsMatch(req.headers.authorization, `Bearer ${secret}`)) {
     return res.status(401).json({ error: 'Tidak diizinkan' });
   }
   res.json({ ok: true, espOnline: state.espOnline });
+});
+
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'Alamat tidak ditemukan' });
 });
 
 // ── Serve Static Production Build (jika dist/ tersedia) ─────
@@ -1449,6 +1455,14 @@ if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
     res.sendFile(path.join(DIST_DIR, 'index.html'));
   });
 }
+
+// Rincian kesalahan hanya untuk log server, bukan untuk pengunjung
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error('[Server]', logMessage(err));
+  res.status(status).json({ error: status === 500 ? 'Terjadi kesalahan di server' : 'Permintaan tidak valid' });
+});
 
 // ── Jalankan Server ─────────────────────────────────────────
 // Di Vercel, aplikasi ini dijalankan lewat api/index.js dan tidak perlu mendengarkan port
