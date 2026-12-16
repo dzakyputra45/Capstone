@@ -125,6 +125,21 @@ test('ganti username butuh sandi yang benar dan tidak boleh bentrok', async () =
   assert.equal(await login('siti', 'SandiBaruSiti1'), undefined);
 });
 
+test('foto profil: hanya gambar kecil yang diterima dan bisa dihapus', async () => {
+  const token = await login('owner');
+  const set = (photo, auth = token) => call('POST', '/api/auth/photo', { photo }, auth);
+  const photo = 'data:image/jpeg;base64,' + 'A'.repeat(400);
+  assert.equal((await set(photo, null)).status, 401);
+  for (const bad of ['https://situs.lain/x.jpg', 'data:image/svg+xml;base64,AAAA', 'data:image/jpeg;base64,"><script>', 5, 'data:image/jpeg;base64,' + 'A'.repeat(15000)]) {
+    assert.equal((await set(bad)).status, 400, String(bad).slice(0, 30));
+  }
+  assert.equal((await set(photo)).status, 200);
+  assert.equal((await call('GET', '/api/auth/me', null, token)).json.user.photo, photo);
+  assert.doesNotMatch((await call('GET', '/api/state')).text, /data:image/);
+  assert.equal((await set(null)).status, 200);
+  assert.equal((await call('GET', '/api/auth/me', null, token)).json.user.photo, undefined);
+});
+
 test('kunci alat yang diwajibkan benar-benar diperiksa', async () => {
   const owner = await login('owner');
   await call('PATCH', '/api/devices/security', { requireDeviceKey: true }, owner);

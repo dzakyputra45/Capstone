@@ -7,5 +7,5 @@ const char* password = "PASSWORD_WIFI";
 // Untuk alamat https, sertifikat server tidak diperiksa oleh ESP32. Datanya tetap terenkripsi,
 // tetapi orang yang mengendalikan jaringan WiFi bisa menyamar sebagai server.
 const char* serverUrl = "http://IP_LAPTOP:3001/api/telemetry";
-// Salin dari web: Pengaturan > Perangkat IoT > Kunci Perangkat
+// Salin nilai deviceKey dari server/data/db.json
 const char* deviceKey = "sec_esp32_xxxxxxxxxxxx";

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api, MIN_PASSWORD_LEN, MAX_PASSWORD_LEN, type InviteInfo } from '../../lib/api';
+import { PasswordInput } from './PasswordInput';
 import styles from './InvitePage.module.css';
 
 export const InvitePage: React.FC = () => {
@@ -104,31 +105,13 @@ export const InvitePage: React.FC = () => {
             </div>
 
             <div className={styles.field}>
-              <label className={styles.label}>Buat Sandi Baru ({MIN_PASSWORD_LEN}–{MAX_PASSWORD_LEN} Karakter)</label>
-              <input
-                type="password"
-                className={styles.input}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={`${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`}
-                minLength={MIN_PASSWORD_LEN}
-                maxLength={MAX_PASSWORD_LEN}
-                required
-              />
+              <label className={styles.label} htmlFor="invite-password">Buat Sandi Baru ({MIN_PASSWORD_LEN}–{MAX_PASSWORD_LEN} Karakter)</label>
+              <PasswordInput id="invite-password" value={password} onChange={setPassword} autoComplete="new-password" />
             </div>
 
             <div className={styles.field}>
-              <label className={styles.label}>Konfirmasi Sandi</label>
-              <input
-                type="password"
-                className={styles.input}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Ulangi sandi baru"
-                minLength={MIN_PASSWORD_LEN}
-                maxLength={MAX_PASSWORD_LEN}
-                required
-              />
+              <label className={styles.label} htmlFor="invite-confirm">Konfirmasi Sandi</label>
+              <PasswordInput id="invite-confirm" value={confirmPassword} onChange={setConfirmPassword} autoComplete="new-password" placeholder="Ulangi sandi baru" />
             </div>
 
             <button type="submit" className={styles.submitBtn} disabled={submitting}>

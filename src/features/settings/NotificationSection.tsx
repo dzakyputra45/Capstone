@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useDashboardStore } from '../dashboard/state/reducer';
 import { useSession } from '../auth/useSession';
 import { authFetch } from '../../lib/api';
+import { PasswordInput } from '../auth/PasswordInput';
 import styles from './NotificationSection.module.css';
 
 interface TelegramRecipient {
@@ -247,15 +248,18 @@ export const NotificationSection: React.FC = () => {
         </label>
 
         <div className={styles.fieldGroup}>
-          <label className={styles.fieldLabel}>
+          <label htmlFor="bot-token" className={styles.fieldLabel}>
             <span>Bot Token</span>
             {hasToken && <span className={styles.tokenSaved}>• Tersimpan ({maskedToken})</span>}
           </label>
-          <input
-            type="password"
-            className={styles.input}
+          <PasswordInput
+            id="bot-token"
             value={botToken}
-            onChange={(e) => setBotToken(e.target.value)}
+            onChange={setBotToken}
+            autoComplete="off"
+            minLength={0}
+            maxLength={100}
+            required={false}
             placeholder={hasToken ? 'Kosongkan jika tidak ingin mengganti bot/token' : 'Contoh: 123456789:AAHxxx...'}
           />
         </div>

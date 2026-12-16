@@ -1,0 +1,149 @@
+.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 20px;
+  align-items: center;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+}
+
+.avatar {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--gold);
+  color: #ffffff;
+  font-size: 36px;
+  font-weight: 800;
+}
+
+.identity {
+  min-width: 0;
+}
+
+.name {
+  font-size: 22px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.username {
+  font-size: 14px;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.primaryBtn,
+.removeBtn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primaryBtn {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.removeBtn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--bad);
+}
+
+.primaryBtn:hover {
+  background: var(--soft);
+}
+
+.removeBtn:hover {
+  border-color: var(--bad);
+}
+
+.primaryBtn:focus-visible,
+.removeBtn:focus-visible {
+  outline: 2px solid var(--gt);
+  outline-offset: 2px;
+}
+
+.primaryBtn:disabled,
+.removeBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.error {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bad);
+}
+
+/* Rincian di sisi kanan, dipisahkan garis */
+.facts {
+  display: flex;
+  gap: 32px;
+  padding-left: 32px;
+  border-left: 1px solid var(--line);
+}
+
+.facts dt {
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.facts dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+@media (max-width: 1200px) {
+  .card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .facts {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    gap: 16px 32px;
+    padding: 16px 0 0;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 600px) {
+  .card {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .avatar {
+    width: 72px;
+    height: 72px;
+    font-size: 28px;
+  }
+
+  .primaryBtn,
+  .removeBtn {
+    padding: 0 12px;
+  }
+}

@@ -879,6 +879,25 @@ app.post('/api/auth/change-username', requireAuth, (req, res) => {
   res.json({ ok: true, user: sanitizeUser(user) });
 });
 
+// Foto disimpan bersama data akun, jadi harus kecil (browser mengecilkannya lebih dulu)
+const PHOTO_RULE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const PHOTO_MAX_CHARS = 14_000;
+
+app.post('/api/auth/photo', requireAuth, (req, res) => {
+  const { user } = req.auth;
+  const photo = req.body?.photo ?? null;
+  if (photo === null) {
+    delete user.photo;
+  } else if (typeof photo === 'string' && photo.length <= PHOTO_MAX_CHARS && PHOTO_RULE.test(photo)) {
+    user.photo = photo;
+  } else {
+    return res.status(400).json({ error: 'Foto tidak bisa dipakai. Pilih gambar JPG atau PNG lain.' });
+  }
+  appendAudit(db, user.username, 'PHOTO_CHANGE', photo ? 'Foto profil diganti' : 'Foto profil dihapus', req.ip);
+  scheduleSaveDb();
+  res.json({ ok: true, user: sanitizeUser(user) });
+});
+
 /** Mengeluarkan akun dari semua perangkat, kecuali sesi `keepKey`. Mengembalikan jumlahnya. */
 function endSessions(user, keepKey = null) {
   const keys = Object.keys(db.sessions).filter((key) => key !== keepKey && db.sessions[key].userId === user.id);

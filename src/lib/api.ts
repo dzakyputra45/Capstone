@@ -7,6 +7,7 @@ export interface User {
   role: Role;
   isActive: boolean;
   createdAt: string;
+  photo?: string;
 }
 
 export interface Session {
@@ -22,20 +23,6 @@ export interface AuditEntry {
   action: string;
   details: string;
   ip: string;
-}
-
-export interface DeviceInfo {
-  id: string;
-  name: string;
-  firmwareVersion: string;
-  protocol: string;
-  telemetryEndpoint: string;
-  heartbeatEndpoint: string;
-  deviceKey: string;
-  requireDeviceKey: boolean;
-  lastSeen: string | null;
-  espOnline?: boolean;
-  sensorOk?: boolean;
 }
 
 export interface ServerSettings {
@@ -162,6 +149,20 @@ export const api = {
     }
   },
 
+  /** `null` menghapus foto. */
+  async changePhoto(photo: string | null): Promise<void> {
+    const res = await authFetch('/api/auth/photo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ photo }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Gagal menyimpan foto');
+    }
+    await this.refreshSession();
+  },
+
   async changeUsername(username: string, password: string): Promise<void> {
     const res = await authFetch('/api/auth/change-username', {
       method: 'POST',
@@ -270,29 +271,6 @@ export const api = {
     const res = await authFetch('/api/audit', { cache: 'no-store' });
     const data = await parseJsonOrThrow<{ logs: AuditEntry[] }>(res, 'Gagal memuat log audit');
     return data.logs;
-  },
-
-  // Devices
-  async getDeviceInfo(): Promise<DeviceInfo> {
-    const res = await authFetch('/api/devices', { cache: 'no-store' });
-    const data = await parseJsonOrThrow<{ device: DeviceInfo }>(res, 'Gagal memuat info perangkat');
-    return data.device;
-  },
-
-  async rotateDeviceKey(): Promise<string> {
-    const res = await authFetch('/api/devices/rotate-key', { method: 'POST' });
-    const data = await parseJsonOrThrow<{ deviceKey: string }>(res, 'Gagal memutar kunci perangkat');
-    return data.deviceKey;
-  },
-
-  async setRequireDeviceKey(requireDeviceKey: boolean): Promise<boolean> {
-    const res = await authFetch('/api/devices/security', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ requireDeviceKey }),
-    });
-    const data = await parseJsonOrThrow<{ requireDeviceKey: boolean }>(res, 'Gagal memperbarui keamanan perangkat');
-    return data.requireDeviceKey;
   },
 
   // Blower & Settings Commands

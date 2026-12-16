@@ -4,12 +4,11 @@ import { useSession } from '../auth/useSession';
 import { AccountSection } from './AccountSection';
 import { NotificationSection } from './NotificationSection';
 import { UsersSection } from './UsersSection';
-import { DevicesSection } from './DevicesSection';
 import { AuditLogSection } from './AuditLogSection';
 import { ReportSection } from './ReportSection';
 import styles from './SettingsPage.module.css';
 
-type SectionKey = 'account' | 'notifications' | 'reports' | 'users' | 'devices' | 'audit';
+type SectionKey = 'account' | 'notifications' | 'reports' | 'users' | 'audit';
 
 export const SettingsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -62,12 +61,6 @@ export const SettingsPage: React.FC = () => {
                 Kelola Pengguna
               </button>
               <button
-                className={`${styles.navItem} ${activeSection === 'devices' ? styles.navActive : ''}`}
-                onClick={() => setActiveSection('devices')}
-              >
-                Kelola Perangkat IoT
-              </button>
-              <button
                 className={`${styles.navItem} ${activeSection === 'audit' ? styles.navActive : ''}`}
                 onClick={() => setActiveSection('audit')}
               >
@@ -78,12 +71,12 @@ export const SettingsPage: React.FC = () => {
         </nav>
 
         {/* Content Panel */}
-        <main className={styles.content}>
+        {/* Akun dan Kelola Pengguna sudah punya kartu sendiri */}
+        <main className={activeSection === 'account' || activeSection === 'users' ? undefined : styles.content}>
           {activeSection === 'account' && <AccountSection />}
           {activeSection === 'notifications' && <NotificationSection />}
           {activeSection === 'reports' && <ReportSection />}
           {activeSection === 'users' && isOwner && <UsersSection />}
-          {activeSection === 'devices' && isOwner && <DevicesSection />}
           {activeSection === 'audit' && isOwner && <AuditLogSection />}
         </main>
       </div>

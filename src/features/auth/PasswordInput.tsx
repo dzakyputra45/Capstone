@@ -10,6 +10,7 @@ interface PasswordInputProps {
   placeholder?: string;
   minLength?: number;
   maxLength?: number;
+  required?: boolean;
 }
 
 /** Kolom sandi dengan tombol mata untuk menampilkan atau menyembunyikan isinya. */
@@ -21,6 +22,7 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
   placeholder = `${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`,
   minLength = MIN_PASSWORD_LEN,
   maxLength = MAX_PASSWORD_LEN,
+  required = true,
 }) => {
   const [visible, setVisible] = useState(false);
 
@@ -38,7 +40,7 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
         autoComplete={autoComplete}
         autoCapitalize="none"
         spellCheck={false}
-        required
+        required={required}
       />
       <button
         type="button"

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSession } from '../auth/useSession';
 import { useDashboardStore } from './state/reducer';
+import { AvatarContent } from '../../components/AvatarContent';
 import styles from './Sidebar.module.css';
 
 type ScrollSection = 'section-denah' | 'section-blower' | 'section-devices' | 'section-chart' | null;
@@ -11,7 +12,6 @@ export type SidebarTab =
   | 'account'
   | 'notifications'
   | 'users'
-  | 'devices'
   | 'audit';
 
 interface SidebarProps {
@@ -249,19 +249,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </button>
 
                 <button
-                  className={`${styles.navItem} ${activeTab === 'devices' ? styles.navActive : ''}`}
-                  onClick={() => handleNavClick('devices')}
-                >
-                  <svg className={styles.navIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <rect x="2" y="2" width="20" height="8" rx="2" ry="2" />
-                    <rect x="2" y="14" width="20" height="8" rx="2" ry="2" />
-                    <line x1="6" y1="6" x2="6.01" y2="6" />
-                    <line x1="6" y1="18" x2="6.01" y2="18" />
-                  </svg>
-                  <span>Kelola Perangkat IoT</span>
-                </button>
-
-                <button
                   className={`${styles.navItem} ${activeTab === 'audit' ? styles.navActive : ''}`}
                   onClick={() => handleNavClick('audit')}
                 >
@@ -295,9 +282,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* 4. Profil Pengguna & Keluar */}
         <div className={styles.bottomSection}>
           <div className={styles.userCard}>
-            <div className={styles.avatar}>
-              {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
-            </div>
+            <div className={styles.avatar}><AvatarContent name={user?.name} photo={user?.photo} /></div>
             <div className={styles.userInfo}>
               <span className={styles.userName}>{user?.name || 'Pengguna'}</span>
               <span className={styles.userRole}>{user?.role || 'Pegawai'}</span>

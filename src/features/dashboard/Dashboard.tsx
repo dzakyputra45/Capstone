@@ -17,7 +17,6 @@ import { ReportSection } from '../settings/ReportSection';
 import { AccountSection } from '../settings/AccountSection';
 import { NotificationSection } from '../settings/NotificationSection';
 import { UsersSection } from '../settings/UsersSection';
-import { DevicesSection } from '../settings/DevicesSection';
 import { AuditLogSection } from '../settings/AuditLogSection';
 
 import styles from './Dashboard.module.css';
@@ -29,7 +28,6 @@ const PAGE_TITLES: Record<SidebarTab, string> = {
   account: 'Akun & Keamanan',
   notifications: 'Notifikasi Pribadi',
   users: 'Kelola Pengguna',
-  devices: 'Kelola Perangkat IoT',
   audit: 'Log Aktivitas & Audit',
 };
 
@@ -152,7 +150,7 @@ export const Dashboard: React.FC = () => {
 
         {/* C. HALAMAN AKUN & KEAMANAN */}
         {activeTab === 'account' && (
-          <div key="account-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
+          <div key="account-pane" className={styles.tabPane}>
             <AccountSection />
           </div>
         )}
@@ -167,22 +165,13 @@ export const Dashboard: React.FC = () => {
         {/* E. HALAMAN KELOLA PENGGUNA (OWNER) */}
         {activeTab === 'users' && (
           <RequireRole allowedRoles={['owner']}>
-            <div key="users-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
+            <div key="users-pane" className={styles.tabPane}>
               <UsersSection />
             </div>
           </RequireRole>
         )}
 
-        {/* F. HALAMAN KELOLA PERANGKAT IOT (OWNER) */}
-        {activeTab === 'devices' && (
-          <RequireRole allowedRoles={['owner']}>
-            <div key="devices-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
-              <DevicesSection />
-            </div>
-          </RequireRole>
-        )}
-
-        {/* G. HALAMAN LOG AUDIT (OWNER) */}
+        {/* F. HALAMAN LOG AUDIT (OWNER) */}
         {activeTab === 'audit' && (
           <RequireRole allowedRoles={['owner']}>
             <div key="audit-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
@@ -223,7 +212,7 @@ export const Dashboard: React.FC = () => {
           </button>
 
           <button
-            className={`${styles.navBtn} ${['account', 'notifications', 'users', 'devices', 'audit'].includes(activeTab) ? styles.navActive : ''}`}
+            className={`${styles.navBtn} ${['account', 'notifications', 'users', 'audit'].includes(activeTab) ? styles.navActive : ''}`}
             onClick={() => handleSelectTab('account')}
           >
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">

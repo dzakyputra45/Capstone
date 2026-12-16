@@ -214,5 +214,6 @@ export function sanitizeUser(u) {
     role: u.role,
     isActive: u.isActive,
     createdAt: u.createdAt,
+    photo: u.photo,
   };
 }
