@@ -4,7 +4,7 @@
 import { DB_PATH } from '../config.js';
 import { logMessage } from '../lib/security.js';
 import { createStorage } from './storage.js';
-import { coreOf, hydrateDb } from './store.js';
+import { coreOf, hydrateDb, takeGeneratedSeedPassword } from './store.js';
 import { loadLegacyTelegramConfig } from './telegram-config.js';
 
 const CHART_CACHE_MS = 20_000;
@@ -112,9 +112,25 @@ export async function getStorage() {
   return storage;
 }
 
+/** Database baru tanpa DEFAULT_DEMO_PASSWORD: sandi acak owner pertama ditampilkan sekali di terminal. */
+function announceSeedPassword() {
+  const password = takeGeneratedSeedPassword();
+  if (!password) return false;
+  console.log('\n======================================================');
+  console.log('🔑 Akun owner pertama dibuat. Catat sandi ini, hanya ditampilkan sekali:');
+  console.log(`   Username : owner`);
+  console.log(`   Sandi    : ${password}`);
+  console.log('   Ganti sandinya setelah masuk lewat menu Akun & Keamanan.');
+  console.log('======================================================\n');
+  return true;
+}
+
 export async function hydrate() {
   const core = await storage.loadCore();
   const fresh = hydrateDb(core);
+  // Sandi acak langsung disimpan, supaya yang ditampilkan di terminal memang yang berlaku
+  // walau permintaan pertama hanya membaca. Hanya terjadi di laptop (di Vercel sandi wajib dari env).
+  if (announceSeedPassword()) await storage.saveCore(coreOf(fresh));
   for (const key of Object.keys(db)) delete db[key];
   Object.assign(db, fresh);
   Object.assign(state, buildState(db));

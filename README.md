@@ -64,15 +64,15 @@ Tulis nama folder tanpa garis miring (`anggria`). Git Bash di Windows mengubah `
 
 Semua alamat API, gambar, dan tautan di frontend diambil dari `src/lib/config.ts`. Jangan menulis `/api/...` atau `/logo.png` langsung di komponen.
 
-## Akun Default (Seed Awal)
+## Akun Pertama
 
-| Peran | Username | Sandi Awal |
-| :--- | :--- | :--- |
-| **Owner** | `owner` | `AnggrekAstuti123!` |
+Saat database masih kosong, server membuat satu akun dengan username `owner`. Tidak ada sandi tetap yang tertulis di kode:
+
+- Kalau `DEFAULT_DEMO_PASSWORD` diisi (10–32 karakter, di file `.env`; lihat `.env.example`), sandi itu yang dipakai.
+- Kalau kosong, server di laptop membuat sandi acak dan menampilkannya **sekali** di terminal saat akun dibuat. Catat, lalu ganti setelah masuk.
+- Di Vercel, `DEFAULT_DEMO_PASSWORD` wajib diisi bila database online masih kosong.
 
 Akun pegawai dibuat owner lewat **Kelola Pengguna → Undang Pegawai**. Pegawai bisa mengendalikan blower dan timer, tetapi tidak bisa mengubah ambang atau mengelola akun.
-
-*(Segera ubah sandi setelah login pertama atau set environment variable `DEFAULT_DEMO_PASSWORD` sebelum inisialisasi awal. Di Vercel, variabel ini wajib diisi: sandi bawaan di atas tidak dipakai.)*
 
 Setiap akun bisa mengganti username dan sandinya sendiri lewat menu **Akun**.
 
@@ -84,7 +84,7 @@ Setiap akun bisa mengganti username dan sandinya sendiri lewat menu **Akun**.
 
 ## Deploy ke Vercel
 
-**Sebelum mulai**, di aplikasi lokal: ganti sandi semua akun (sandi bawaan tertulis di repo ini), lalu ganti token bot Telegram lewat `/revoke` di @BotFather dan simpan token barunya di menu Notifikasi.
+**Sebelum mulai**, di aplikasi lokal: pastikan semua akun memakai sandi yang kuat, lalu ganti token bot Telegram lewat `/revoke` di @BotFather dan simpan token barunya di menu Notifikasi.
 
 1. **Buat proyek.** Di vercel.com pilih **Add New → Project**, lalu impor repositori ini. Deploy pertama akan menampilkan pesan "Database belum dihubungkan"; itu wajar.
 2. **Buat database.** Buka tab **Storage**, buat **Upstash Redis** (region **Singapore**), dan sambungkan ke proyek **hanya untuk environment Production**, supaya deploy percobaan tidak mengubah data asli. Paket gratis (500 ribu perintah per bulan) tidak cukup; pilih bayar sesuai pemakaian.

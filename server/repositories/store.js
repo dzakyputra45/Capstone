@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { assignUsernames } from '../domain/account.js';
+import { assignUsernames, generateTempPassword } from '../domain/account.js';
 import { dayKey } from '../lib/clock.js';
 import { pruneAttempts } from '../domain/login-guard.js';
 import { publicError, sha256 } from '../lib/security.js';
@@ -7,9 +7,6 @@ import { publicError, sha256 } from '../lib/security.js';
 export const MIN_PASSWORD_LEN = 10;
 export const MAX_PASSWORD_LEN = 32;
 export const BLOWER_TOTAL_KW = 0.72; // Estimasi 4 unit blower x 180W
-
-/** Tertulis di README yang publik, jadi tidak boleh dipakai di internet */
-export const PUBLIC_DEFAULT_PASSWORD = 'AnggrekAstuti123!';
 
 const KEEP_DAYS = 800;
 
@@ -33,13 +30,23 @@ export function verifyPassword(plain, storedHash) {
   return crypto.timingSafeEqual(derived, storedBuf);
 }
 
-// Di Vercel, sandi bawaan yang tertulis di GitHub tidak boleh dipakai
+// Sandi acak terakhir yang dibuat untuk owner pertama, menunggu ditampilkan sekali oleh server
+let generatedSeedPassword = null;
+
+/** Sandi acak owner pertama, bila baru dibuat. Hanya bisa diambil sekali. */
+export function takeGeneratedSeedPassword() {
+  const password = generatedSeedPassword;
+  generatedSeedPassword = null;
+  return password;
+}
+
+/**
+ * Sandi untuk owner pertama, hanya dipakai saat database masih kosong. Tidak ada sandi tetap di kode:
+ * diambil dari DEFAULT_DEMO_PASSWORD, atau (di laptop) dibuat acak dan ditampilkan sekali di terminal.
+ */
 function seedPassword() {
   const fromEnv = process.env.DEFAULT_DEMO_PASSWORD;
   if (fromEnv) {
-    if (process.env.VERCEL && fromEnv === PUBLIC_DEFAULT_PASSWORD) {
-      throw publicError('DEFAULT_DEMO_PASSWORD tidak boleh memakai sandi bawaan yang tertulis di GitHub');
-    }
     if (fromEnv.length < MIN_PASSWORD_LEN || fromEnv.length > MAX_PASSWORD_LEN) {
       throw publicError(`DEFAULT_DEMO_PASSWORD harus ${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter`);
     }
@@ -50,7 +57,8 @@ function seedPassword() {
       `Isi environment variable DEFAULT_DEMO_PASSWORD (${MIN_PASSWORD_LEN}–${MAX_PASSWORD_LEN} karakter) di Vercel, lalu deploy ulang. Sandi ini dipakai untuk akun pertama.`
     );
   }
-  return PUBLIC_DEFAULT_PASSWORD;
+  generatedSeedPassword = generateTempPassword();
+  return generatedSeedPassword;
 }
 
 function createDefaultUsers() {

@@ -17,10 +17,12 @@ function localFile(password) {
   return { ...core, chartHistory: [{ ts: 1, t: 28, h: 70 }], auditLog: [{ id: 'a' }] };
 }
 
-test('sandi bawaan yang publik menghalangi pemindahan', () => {
-  const { problems } = prepareForCloud(localFile('AnggrekAstuti123!'));
+test('tanpa owner aktif, pemindahan dihentikan', () => {
+  const local = localFile('SandiKuat2026x');
+  local.users[0].isActive = false;
+  const { problems } = prepareForCloud(local);
   assert.equal(problems.length, 1);
-  assert.match(problems[0], /owner, sri/);
+  assert.match(problems[0], /owner/);
 });
 
 test('yang dipindah: akun, pengaturan, laporan, grafik, log', () => {
