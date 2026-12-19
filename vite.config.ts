@@ -25,9 +25,10 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'AA Monitor',
-        short_name: 'AA Monitor',
-        description: 'Anggrek Astuti Greenhouse Monitor',
+        name: 'Anggria',
+        short_name: 'Anggria',
+        description: 'Pemantau greenhouse Anggrek Astuti',
+        lang: 'id',
         start_url: '/',
         scope: '/',
         display: 'standalone',
