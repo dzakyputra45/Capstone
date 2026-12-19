@@ -231,6 +231,66 @@
   font-weight: 500;
 }
 
+/* Pasang aplikasi: tautan teks, supaya tidak bersaing dengan tombol Masuk */
+.installWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.installBtn {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gt);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.installBtn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.installBtn:active {
+  background: var(--soft);
+}
+
+.installBtn:focus-visible {
+  outline: 2px solid var(--gt);
+  outline-offset: 2px;
+}
+
+.installSteps {
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px 12px 32px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.inlineIcon {
+  vertical-align: -2px;
+}
+
+.installNote {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ok);
+  font-weight: 600;
+}
+
 .footerNote {
   text-align: center;
   font-size: 11.5px;

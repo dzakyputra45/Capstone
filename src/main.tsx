@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import './hooks/usePwaInstall'; // mulai mendengarkan tanda "bisa dipasang" sejak awal
 import './styles/tokens.css';
 import './styles/animations.css';
 

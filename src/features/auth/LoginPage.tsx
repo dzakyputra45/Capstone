@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useSession } from './useSession';
 import { MAX_PASSWORD_LEN } from '../../lib/api';
 import { PasswordInput } from './PasswordInput';
+import { InstallAppButton } from './InstallAppButton';
 import styles from './LoginPage.module.css';
 
 export const LoginPage: React.FC = () => {
@@ -113,6 +114,8 @@ export const LoginPage: React.FC = () => {
             <span>Lihat suhu greenhouse tanpa akun</span>
           </Link>
         </form>
+
+        <InstallAppButton />
 
         <div className={styles.footerNote}>
           Akun hanya untuk pegawai terdaftar via undangan.
