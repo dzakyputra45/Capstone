@@ -5,3 +5,4 @@ server/telegram-config.json
 *.md
 .env*
 pentest
+docs
