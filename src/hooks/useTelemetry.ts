@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useDashboardStore } from '../features/dashboard/state/reducer';
+import { apiFetch } from '../lib/api';
 
 // Status dibaca berkala (tidak ada koneksi yang tetap terbuka di Vercel).
 // ESP32 mengirim data tiap ~10 detik, jadi 5 detik sudah cukup segar.
@@ -28,7 +29,7 @@ export function useTelemetry() {
 
     const loadState = async () => {
       try {
-        const res = await fetch('/api/state', { cache: 'no-store' });
+        const res = await apiFetch('/state', { cache: 'no-store' });
         if (res.ok && !cancelled) applyServerState(await res.json());
       } catch {
         // Server belum aktif atau jaringan putus; dicoba lagi pada giliran berikutnya
@@ -37,7 +38,7 @@ export function useTelemetry() {
 
     const loadChart = async () => {
       try {
-        const res = await fetch('/api/chart', { cache: 'no-store' });
+        const res = await apiFetch('/chart', { cache: 'no-store' });
         if (!res.ok || cancelled) return;
         const data = await res.json();
         if (Array.isArray(data.chartHistory)) setChartHistory(data.chartHistory);

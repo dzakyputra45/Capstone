@@ -164,7 +164,7 @@ export const NotifDrawer: React.FC = () => {
                       onChange={(e) => {
                         const checked = e.target.checked;
                         updatePreference('telegram', checked);
-                        authFetch('/api/telegram', {
+                        authFetch('/telegram', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ enabled: checked }),

@@ -4,6 +4,7 @@ import { ProfileCard } from './ProfileCard';
 import { PasswordInput } from '../auth/PasswordInput';
 import { api, MIN_PASSWORD_LEN, MAX_PASSWORD_LEN } from '../../lib/api';
 import styles from './SettingsCard.module.css';
+import { BASE_PATH } from '../../lib/config';
 
 type Message = { text: string; isError: boolean };
 
@@ -205,7 +206,7 @@ export const AccountSection: React.FC = () => {
               className={styles.dangerBtn}
               onClick={() => {
                 logout();
-                window.location.href = '/';
+                window.location.href = BASE_PATH;
               }}
             >
               Keluar

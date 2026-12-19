@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useSession } from './useSession';
 import type { Role } from '../../lib/schemas';
 
@@ -22,8 +22,8 @@ export const RequireRole: React.FC<RequireRoleProps> = ({ children, allowedRoles
         <p style={{ color: 'var(--mute)', marginBottom: 20 }}>
           Halaman ini hanya dapat diakses oleh peran: <strong>{allowedRoles.join(', ')}</strong>.
         </p>
-        <a
-          href="/dashboard"
+        <Link
+          to="/dashboard"
           style={{
             display: 'inline-block',
             padding: '10px 20px',
@@ -35,7 +35,7 @@ export const RequireRole: React.FC<RequireRoleProps> = ({ children, allowedRoles
           }}
         >
           Kembali ke Dashboard
-        </a>
+        </Link>
       </div>
     );
   }

@@ -31,7 +31,7 @@ export const NotificationSection: React.FC = () => {
 
   useEffect(() => {
     if (!isOwner) return;
-    authFetch('/api/telegram')
+    authFetch('/telegram')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;
@@ -54,7 +54,7 @@ export const NotificationSection: React.FC = () => {
   const syncPrefsToServer = async (nextPrefs: typeof notifPreferences) => {
     if (!isOwner) return;
     try {
-      await authFetch('/api/telegram', {
+      await authFetch('/telegram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ preferences: nextPrefs }),
@@ -70,7 +70,7 @@ export const NotificationSection: React.FC = () => {
   };
 
   const saveTelegramConfig = async (nextRecipients: TelegramRecipient[], nextEnabled = enabled) => {
-    const res = await authFetch('/api/telegram', {
+    const res = await authFetch('/telegram', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -167,7 +167,7 @@ export const NotificationSection: React.FC = () => {
     setStatusMsg(null);
     setTesting(true);
     try {
-      const res = await authFetch('/api/telegram/test', { method: 'POST' });
+      const res = await authFetch('/telegram/test', { method: 'POST' });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Gagal mengirim pesan tes');

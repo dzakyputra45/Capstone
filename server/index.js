@@ -25,6 +25,7 @@ import { cleanUsername, generateTempPassword, isServerComputer, isValidUsername,
 import { clearFailures, lockedMinutes, loginLimits, recordFailure } from './login-guard.js';
 import { escapeHtml, logMessage, SECURITY_HEADERS, secretsMatch, sha256 } from './security.js';
 import { createStorage } from './storage.js';
+import { normalizeBasePath } from './base-path.js';
 import { getBotInfo, networkErrorText, TELEGRAM_TIMEOUT_MS } from './telegram.js';
 import { clockLabel, zonedParts } from './clock.js';
 import { advanceTimer } from './timer.js';
@@ -48,6 +49,17 @@ app.use((_req, res, next) => {
   res.set(SECURITY_HEADERS);
   next();
 });
+// Folder tempat aplikasi dipasang, misalnya BASE_PATH=/anggria/. Samakan dengan VITE_BASE_PATH saat build.
+// Awalan folder dibuang di sini, jadi semua route di bawah tetap ditulis dari "/".
+const BASE_PATH = normalizeBasePath(process.env.BASE_PATH);
+if (BASE_PATH !== '/') {
+  app.use((req, res, next) => {
+    if (req.path === BASE_PATH.slice(0, -1)) return res.redirect(301, BASE_PATH);
+    if (!req.url.startsWith(BASE_PATH)) return res.status(404).json({ error: 'Alamat tidak ditemukan' });
+    req.url = req.url.slice(BASE_PATH.length - 1);
+    next();
+  });
+}
 app.use(express.json({ limit: '20kb' }));
 
 // ── Data per permintaan ─────────────────────────────────────

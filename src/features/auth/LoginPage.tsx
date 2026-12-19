@@ -5,6 +5,7 @@ import { MAX_PASSWORD_LEN } from '../../lib/api';
 import { PasswordInput } from './PasswordInput';
 import { InstallAppButton } from './InstallAppButton';
 import styles from './LoginPage.module.css';
+import { assetUrl } from '../../lib/config';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -49,7 +50,7 @@ export const LoginPage: React.FC = () => {
       <div className={styles.card}>
         <div className={styles.header}>
           <div className={styles.logoBadge}>
-            <img src="/logo.png" alt="Logo Anggrek Astuti" className={styles.logoImg} />
+            <img src={assetUrl('logo.png')} alt="Logo Anggrek Astuti" className={styles.logoImg} />
           </div>
           <h1 className={styles.title}>Anggrek Astuti</h1>
           <p className={styles.subtitle}>Sistem Pemantauan & Kontrol Greenhouse</p>

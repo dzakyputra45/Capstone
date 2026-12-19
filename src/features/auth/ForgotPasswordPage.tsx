@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { api, MIN_PASSWORD_LEN, MAX_PASSWORD_LEN } from '../../lib/api';
 import { PasswordInput } from './PasswordInput';
 import styles from './LoginPage.module.css';
+import { assetUrl } from '../../lib/config';
 
 export const ForgotPasswordPage: React.FC = () => {
   const location = useLocation();
@@ -66,7 +67,7 @@ export const ForgotPasswordPage: React.FC = () => {
       <div className={styles.card}>
         <div className={styles.header}>
           <div className={styles.logoBadge}>
-            <img src="/logo.png" alt="Logo Anggrek Astuti" className={styles.logoImg} />
+            <img src={assetUrl('logo.png')} alt="Logo Anggrek Astuti" className={styles.logoImg} />
           </div>
           <h1 className={styles.title}>Ubah Sandi</h1>
         </div>

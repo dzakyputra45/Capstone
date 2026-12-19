@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { api, MIN_PASSWORD_LEN, MAX_PASSWORD_LEN, type InviteInfo } from '../../lib/api';
 import { PasswordInput } from './PasswordInput';
 import styles from './InvitePage.module.css';
+import { assetUrl } from '../../lib/config';
 
 export const InvitePage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -72,7 +73,7 @@ export const InvitePage: React.FC = () => {
       <div className={styles.card}>
         <div className={styles.header}>
           <div className={styles.logoBadge}>
-            <img src="/logo.png" alt="Logo Anggrek Astuti" className={styles.logoImg} />
+            <img src={assetUrl('logo.png')} alt="Logo Anggrek Astuti" className={styles.logoImg} />
           </div>
           <h1 className={styles.title}>Aktivasi Akun</h1>
           <p className={styles.subtitle}>Selamat datang di Greenhouse Anggrek Astuti</p>

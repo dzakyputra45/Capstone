@@ -8,6 +8,7 @@ import { Dashboard } from './features/dashboard/Dashboard';
 import { GuestPage } from './features/guest/GuestPage';
 import { NotFoundPage } from './components/NotFoundPage';
 import { NotifProvider } from './features/dashboard/notifications/NotifProvider';
+import { BASE_PATH } from './lib/config';
 
 export const App: React.FC = () => {
   // Theme initialization
@@ -19,7 +20,7 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={BASE_PATH}>
       <Routes>
         {/* Layar tamu tanpa login; di luar NotifProvider agar notifikasi tidak muncul di LCD */}
         <Route path="/tamu" element={<GuestPage />} />

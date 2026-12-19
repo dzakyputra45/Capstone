@@ -1,4 +1,5 @@
 import type { Role, BlowerMode } from './schemas';
+import { apiUrl, appUrl } from './config';
 
 export interface User {
   id: string;
@@ -60,13 +61,19 @@ export function getAuthToken(): string {
   }
 }
 
-export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+/** Memanggil API tanpa login. `path` relatif terhadap alamat API, contoh: '/state'. */
+export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(apiUrl(path), init);
+}
+
+/** Memanggil API dengan token sesi. Sesi dihapus bila server menjawab 401. */
+export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getAuthToken();
   const headers = new Headers(init.headers);
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  const res = await fetch(input, { ...init, headers });
+  const res = await apiFetch(path, { ...init, headers });
   if (res.status === 401) {
     localStorage.removeItem(STORAGE_SESSION);
     notifySessionChange();
@@ -90,7 +97,7 @@ async function parseJsonOrThrow<T>(res: Response, fallbackMsg: string): Promise<
 export const api = {
   // Auth
   async login(username: string, pass: string, keepLoggedIn = true): Promise<Session> {
-    const res = await fetch('/api/auth/login', {
+    const res = await apiFetch('/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password: pass, keepLoggedIn }),
@@ -121,7 +128,7 @@ export const api = {
     const current = this.getCurrentSession();
     if (!current) return null;
     try {
-      const res = await authFetch('/api/auth/me', { cache: 'no-store' });
+      const res = await authFetch('/auth/me', { cache: 'no-store' });
       if (!res.ok) return null;
       const fresh = await res.json();
       const updated: Session = {
@@ -142,7 +149,7 @@ export const api = {
     localStorage.removeItem(STORAGE_SESSION);
     notifySessionChange();
     if (token) {
-      fetch('/api/auth/logout', {
+      apiFetch('/auth/logout', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       }).catch(() => {});
@@ -151,7 +158,7 @@ export const api = {
 
   /** `null` menghapus foto. */
   async changePhoto(photo: string | null): Promise<void> {
-    const res = await authFetch('/api/auth/photo', {
+    const res = await authFetch('/auth/photo', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ photo }),
@@ -164,7 +171,7 @@ export const api = {
   },
 
   async changeUsername(username: string, password: string): Promise<void> {
-    const res = await authFetch('/api/auth/change-username', {
+    const res = await authFetch('/auth/change-username', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password }),
@@ -178,7 +185,7 @@ export const api = {
   },
 
   async changePassword(currentPass: string, newPass: string): Promise<void> {
-    const res = await authFetch('/api/auth/change-password', {
+    const res = await authFetch('/auth/change-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ currentPass, newPass }),
@@ -188,12 +195,12 @@ export const api = {
 
   /** Di laptop server sandi bisa diganti langsung; dari tempat lain perlu kunci reset (RESET_KEY). */
   async getResetAccess(): Promise<{ allowed: boolean; needsKey: boolean }> {
-    const res = await fetch('/api/auth/reset-password', { cache: 'no-store' });
+    const res = await apiFetch('/auth/reset-password', { cache: 'no-store' });
     return parseJsonOrThrow(res, 'Gagal menghubungi server');
   },
 
   async resetPassword(username: string, newPass: string, resetKey?: string): Promise<void> {
-    const res = await fetch('/api/auth/reset-password', {
+    const res = await apiFetch('/auth/reset-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, newPass, resetKey }),
@@ -202,40 +209,40 @@ export const api = {
   },
 
   async revokeOtherSessions(): Promise<{ revokedCount: number }> {
-    const res = await authFetch('/api/auth/revoke-others', { method: 'POST' });
+    const res = await authFetch('/auth/revoke-others', { method: 'POST' });
     return parseJsonOrThrow(res, 'Gagal mencabut sesi perangkat lain');
   },
 
   // Settings
   async getSettings(): Promise<ServerSettings> {
-    const res = await authFetch('/api/settings', { cache: 'no-store' });
+    const res = await authFetch('/settings', { cache: 'no-store' });
     return parseJsonOrThrow<ServerSettings>(res, 'Gagal memuat pengaturan');
   },
 
   // Users & Invites
   async getUsers(): Promise<User[]> {
-    const res = await authFetch('/api/users', { cache: 'no-store' });
+    const res = await authFetch('/users', { cache: 'no-store' });
     const data = await parseJsonOrThrow<{ users: User[] }>(res, 'Gagal memuat daftar pengguna');
     return data.users;
   },
 
   async inviteUser(name: string, username: string, role: Role): Promise<string> {
-    const res = await authFetch('/api/users/invite', {
+    const res = await authFetch('/users/invite', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, username, role }),
     });
     const data = await parseJsonOrThrow<{ path: string }>(res, 'Gagal membuat undangan');
-    return `${window.location.origin}${data.path}`;
+    return appUrl(data.path);
   },
 
   async getInviteInfo(token: string): Promise<InviteInfo> {
-    const res = await fetch(`/api/invites/${encodeURIComponent(token)}`, { cache: 'no-store' });
+    const res = await apiFetch(`/invites/${encodeURIComponent(token)}`, { cache: 'no-store' });
     return parseJsonOrThrow<InviteInfo>(res, 'Tautan undangan tidak valid');
   },
 
   async acceptInvite(token: string, password: string): Promise<User> {
-    const res = await fetch(`/api/invites/${encodeURIComponent(token)}/accept`, {
+    const res = await apiFetch(`/invites/${encodeURIComponent(token)}/accept`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password }),
@@ -245,19 +252,19 @@ export const api = {
   },
 
   async createTempPassword(userId: string): Promise<string> {
-    const res = await authFetch(`/api/users/${encodeURIComponent(userId)}/reset-password`, { method: 'POST' });
+    const res = await authFetch(`/users/${encodeURIComponent(userId)}/reset-password`, { method: 'POST' });
     const data = await parseJsonOrThrow<{ password: string }>(res, 'Gagal membuat sandi sementara');
     return data.password;
   },
 
   async toggleUserActive(userId: string): Promise<User[]> {
-    const res = await authFetch(`/api/users/${encodeURIComponent(userId)}/toggle`, { method: 'PATCH' });
+    const res = await authFetch(`/users/${encodeURIComponent(userId)}/toggle`, { method: 'PATCH' });
     const data = await parseJsonOrThrow<{ users: User[] }>(res, 'Gagal mengubah status pengguna');
     return data.users;
   },
 
   async changeUserRole(userId: string, newRole: Role): Promise<User[]> {
-    const res = await authFetch(`/api/users/${encodeURIComponent(userId)}/role`, {
+    const res = await authFetch(`/users/${encodeURIComponent(userId)}/role`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ role: newRole }),
@@ -268,7 +275,7 @@ export const api = {
 
   // Audit Log
   async getAuditLog(): Promise<AuditEntry[]> {
-    const res = await authFetch('/api/audit', { cache: 'no-store' });
+    const res = await authFetch('/audit', { cache: 'no-store' });
     const data = await parseJsonOrThrow<{ logs: AuditEntry[] }>(res, 'Gagal memuat log audit');
     return data.logs;
   },
@@ -286,7 +293,7 @@ export const api = {
     timerSafety?: boolean;
     timerSpeedMultiplier?: number;
   }): Promise<any> {
-    const res = await authFetch('/api/command', {
+    const res = await authFetch('/command', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

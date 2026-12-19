@@ -34,6 +34,19 @@ npm start
 ```
 Server backend (`server/index.js`) akan otomatis melayani hasil build statis dari `dist/` bersama API pada port `3001` (atau `PORT` env).
 
+### Dipasang di subfolder
+
+Aplikasi bisa dipasang di folder, misalnya `https://domain.ac.id/anggria/`. Isi nama folder yang sama untuk build dan server:
+
+```bash
+VITE_BASE_PATH=anggria npm run build
+BASE_PATH=anggria npm start
+```
+
+Tulis nama folder tanpa garis miring (`anggria`). Git Bash di Windows mengubah `/anggria/` menjadi alamat folder Windows. Tanpa kedua variabel ini, aplikasi berjalan di akar domain seperti biasa. ESP32 lalu mengirim ke `http://ALAMAT/anggria/api/telemetry` (atur di `secrets.h`).
+
+Semua alamat API, gambar, dan tautan di frontend diambil dari `src/lib/config.ts`. Jangan menulis `/api/...` atau `/logo.png` langsung di komponen.
+
 ## Akun Default (Seed Awal)
 
 | Peran | Username | Sandi Awal |

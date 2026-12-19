@@ -20,6 +20,7 @@ import { UsersSection } from '../settings/UsersSection';
 import { AuditLogSection } from '../settings/AuditLogSection';
 
 import styles from './Dashboard.module.css';
+import { BASE_PATH } from '../../lib/config';
 
 /* Dynamic page title lookup */
 const PAGE_TITLES: Record<SidebarTab, string> = {
@@ -41,7 +42,7 @@ export const Dashboard: React.FC = () => {
 
   const handleMobileLogout = () => {
     logout();
-    window.location.href = '/';
+    window.location.href = BASE_PATH;
   };
 
   const handleSelectTab = (tab: SidebarTab) => {

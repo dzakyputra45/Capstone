@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useDashboardStore } from './state/reducer';
 import { useSession } from '../auth/useSession';
 import styles from './Header.module.css';
+import { assetUrl, BASE_PATH } from '../../lib/config';
 
 interface HeaderProps {
   pageTitle?: string;
@@ -62,7 +63,7 @@ export const Header: React.FC<HeaderProps> = ({ pageTitle = 'Monitoring Greenhou
         )}
 
         <div className={styles.titleRow}>
-          <img src="/logo.png" alt="Anggrek Astuti" className={styles.brandLogo} />
+          <img src={assetUrl('logo.png')} alt="Anggrek Astuti" className={styles.brandLogo} />
           <h1 className={styles.title}>{pageTitle}</h1>
         </div>
 
@@ -124,7 +125,7 @@ export const Header: React.FC<HeaderProps> = ({ pageTitle = 'Monitoring Greenhou
           className={styles.logoutHeaderBtn}
           onClick={() => {
             logout();
-            window.location.href = '/';
+            window.location.href = BASE_PATH;
           }}
           aria-label="Keluar Akun"
           title="Keluar Akun"

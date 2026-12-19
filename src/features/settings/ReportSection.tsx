@@ -101,11 +101,11 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
     const load = async () => {
       try {
         if (viewMode === 'monthly') {
-          const res = await authFetch(`/api/reports/monthly?year=${year}&source=${source}`, { signal: controller.signal });
+          const res = await authFetch(`/reports/monthly?year=${year}&source=${source}`, { signal: controller.signal });
           const data = res.ok ? await res.json() : null;
           if (isMounted && data) setReport(data);
         } else {
-          const res = await authFetch(`/api/reports/daily?year=${year}&month=${dailyMonth}&source=${source}`, { signal: controller.signal });
+          const res = await authFetch(`/reports/daily?year=${year}&month=${dailyMonth}&source=${source}`, { signal: controller.signal });
           const data = res.ok ? await res.json() : null;
           if (isMounted && data) setDailyReport(data);
         }
@@ -161,8 +161,8 @@ export const ReportSection: React.FC<ReportSectionProps> = ({ onBackToChart }) =
   const handleDownload = async () => {
     const url =
       viewMode === 'daily'
-        ? `/api/reports/export?mode=daily&year=${year}&month=${dailyMonth}&source=${source}`
-        : `/api/reports/export?mode=monthly&year=${year}&month=${selectedMonth}&source=${source}`;
+        ? `/reports/export?mode=daily&year=${year}&month=${dailyMonth}&source=${source}`
+        : `/reports/export?mode=monthly&year=${year}&month=${selectedMonth}&source=${source}`;
     try {
       const res = await authFetch(url);
       if (!res.ok) return;

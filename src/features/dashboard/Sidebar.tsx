@@ -3,6 +3,7 @@ import { useSession } from '../auth/useSession';
 import { useDashboardStore } from './state/reducer';
 import { AvatarContent } from '../../components/AvatarContent';
 import styles from './Sidebar.module.css';
+import { assetUrl, BASE_PATH } from '../../lib/config';
 
 type ScrollSection = 'section-denah' | 'section-blower' | 'section-devices' | 'section-chart' | null;
 
@@ -85,7 +86,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const handleLogout = () => {
     logout();
-    window.location.href = '/';
+    window.location.href = BASE_PATH;
   };
 
   return (
@@ -98,7 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className={styles.topSection}>
           <div className={styles.brand}>
             <div className={styles.brandLeft}>
-              <img src="/logo.png" alt="Anggrek Astuti" className={styles.brandLogo} />
+              <img src={assetUrl('logo.png')} alt="Anggrek Astuti" className={styles.brandLogo} />
               <div className={styles.brandText}>
                 <span className={styles.brandTitle}>Anggrek Astuti</span>
                 <span className={styles.brandSub}>Greenhouse  • IoT System</span>
