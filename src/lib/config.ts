@@ -7,7 +7,11 @@ export const BASE_PATH = import.meta.env.BASE_URL;
 // Server API. Bawaan: "<BASE_PATH>api". VITE_API_URL dipakai bila server API ada di alamat lain.
 const API_ROOT = (import.meta.env.VITE_API_URL || `${BASE_PATH}api`).replace(/\/+$/, '');
 
-const trimSlash = (path: string) => path.replace(/^\/+/, '');
+/** Foto profil: jenis yang diterima dan panjang maksimal setelah dikecilkan. Samakan dengan server/index.js. */
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const PHOTO_MAX_CHARS = 9_000;
+
+const trimSlash =(path: string) => path.replace(/^\/+/, '');
 
 /** Alamat endpoint API. Contoh: apiUrl('/auth/login'). */
 export function apiUrl(path: string): string {

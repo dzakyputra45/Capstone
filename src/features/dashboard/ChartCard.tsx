@@ -14,6 +14,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({ onOpenReports }) => {
   const activeTab = useDashboardStore((s) => s.activeChartTab);
   const setTab = useDashboardStore((s) => s.setChartTab);
   const chartHistory = useDashboardStore((s) => s.chartHistory);
+  const chartStatus = useDashboardStore((s) => s.chartStatus);
   const upperThreshold = useDashboardStore((s) => s.upperThreshold);
   const lowerThreshold = useDashboardStore((s) => s.lowerThreshold);
 
@@ -306,7 +307,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({ onOpenReports }) => {
                 fill="var(--mute)"
                 style={{ fontSize: '13px', fontWeight: 600 }}
               >
-                Belum ada data sensor tercatat
+                {chartStatus === 'loading' ? 'Memuat grafik...' : chartStatus === 'error' ? 'Grafik gagal dimuat' : 'Belum ada data sensor tercatat'}
               </text>
               <text
                 x={plotLeft + plotWidth / 2}
@@ -316,7 +317,11 @@ export const ChartCard: React.FC<ChartCardProps> = ({ onOpenReports }) => {
                 opacity={0.7}
                 style={{ fontSize: '11px' }}
               >
-                Menunggu kiriman data pertama dari ESP32...
+                {chartStatus === 'loading'
+                  ? 'Mengambil data 24 jam terakhir'
+                  : chartStatus === 'error'
+                    ? 'Server tidak terjangkau, dicoba lagi tiap menit'
+                    : 'Menunggu kiriman data pertama dari ESP32...'}
               </text>
             </g>
           )}
@@ -407,6 +412,11 @@ export const ChartCard: React.FC<ChartCardProps> = ({ onOpenReports }) => {
           </g>
         </svg>
       </div>
+      {chartStatus === 'error' && pointsCount > 0 && (
+        <p className={styles.staleNote} role="status">
+          Grafik belum diperbarui karena server tidak terjangkau. Data di atas adalah data terakhir yang diterima.
+        </p>
+      )}
     </div>
   );
 };

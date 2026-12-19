@@ -3,10 +3,11 @@ import { useDashboardStore } from '../state/reducer';
 import { useSession } from '../../auth/useSession';
 import { authFetch } from '../../../lib/api';
 import styles from './NotifDrawer.module.css';
+import { ROLE } from '../../../lib/schemas';
 
 export const NotifDrawer: React.FC = () => {
   const { user } = useSession();
-  const isOwner = user?.role === 'owner';
+  const isOwner = user?.role === ROLE.OWNER;
   const isOpen = useDashboardStore((s) => s.notifDrawerOpen);
   const setOpen = useDashboardStore((s) => s.setNotifDrawerOpen);
   const notifications = useDashboardStore((s) => s.notifications);

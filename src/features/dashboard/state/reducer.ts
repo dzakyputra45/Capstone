@@ -94,6 +94,8 @@ export interface DashboardState {
   // UI State
   activeChartTab: 'suhu' | 'kelembapan';
   chartHistory: ChartPoint[];
+  /** Status pengambilan grafik dari server. */
+  chartStatus: 'loading' | 'ready' | 'error';
   modeNotice: string | null;
 
   // Actions
@@ -123,6 +125,7 @@ export interface DashboardState {
   // Real-time backend sync
   applyServerState: (data: any) => void;
   setChartHistory: (points: ChartPoint[]) => void;
+  setChartFailed: () => void;
 
   // Heartbeat internal ticks
   tickSeconds: () => void;
@@ -173,6 +176,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 
   activeChartTab: 'suhu',
   chartHistory: [],
+  chartStatus: 'loading',
   modeNotice: null,
 
   applyServerState: (data) => {
@@ -234,7 +238,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   },
 
   // Grafik diambil terpisah dari status karena ukurannya besar dan jarang berubah
-  setChartHistory: (points) => set({ chartHistory: points }),
+  setChartHistory: (points) => set({ chartHistory: points, chartStatus: 'ready' }),
+  // Data lama tetap ditampilkan; hanya statusnya yang berubah
+  setChartFailed: () => set({ chartStatus: 'error' }),
 
   setMode: (newMode: BlowerMode) => {
     set({

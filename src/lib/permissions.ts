@@ -1,4 +1,5 @@
 import type { Role } from './schemas';
+import { ROLE } from './schemas.ts';
 
 export interface Permissions {
   canViewDashboard: boolean;
@@ -11,7 +12,7 @@ export interface Permissions {
 
 export function getRolePermissions(role: Role): Permissions {
   switch (role) {
-    case 'owner':
+    case ROLE.OWNER:
       return {
         canViewDashboard: true,
         canControlManualAndTimer: true,
@@ -20,7 +21,7 @@ export function getRolePermissions(role: Role): Permissions {
         canManageUsers: true,
         canManageDevicesAndAudit: true,
       };
-    case 'pegawai':
+    case ROLE.PEGAWAI:
     default:
       return {
         canViewDashboard: true,

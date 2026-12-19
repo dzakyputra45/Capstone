@@ -4,6 +4,7 @@ import { useDashboardStore } from './state/reducer';
 import { AvatarContent } from '../../components/AvatarContent';
 import styles from './Sidebar.module.css';
 import { assetUrl, BASE_PATH } from '../../lib/config';
+import { ROLE } from '../../lib/schemas';
 
 type ScrollSection = 'section-denah' | 'section-blower' | 'section-devices' | 'section-chart' | null;
 
@@ -29,7 +30,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
 }) => {
   const { user, logout } = useSession();
-  const isOwner = user?.role === 'owner';
+  const isOwner = user?.role === ROLE.OWNER;
 
   // Track which scroll-section item is visually active
   const [activeSection, setActiveSection] = useState<ScrollSection>(null);

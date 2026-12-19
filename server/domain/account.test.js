@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assignUsernames, cleanUsername, generateTempPassword, isServerComputer, isValidUsername } from './account.js';
-import { hydrateDb } from './store.js';
+import { hydrateDb } from '../repositories/store.js';
 
 test('sandi sementara memenuhi syarat panjang dan selalu berbeda', () => {
   const list = Array.from({ length: 100 }, generateTempPassword);

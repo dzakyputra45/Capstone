@@ -1,49 +1,21 @@
 // Menjalankan server sungguhan dengan data sementara, lalu mencoba hal yang seharusnya ditolak.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coreOf, hashPassword, hydrateDb } from './store.js';
+import { startTestServer, TEST_PASSWORD as PASS } from './test-server.js';
 
 const SERVER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'index.js');
-const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aa-sec-')), 'db.json');
-const PORT = 3900 + Math.floor(Math.random() * 90);
-const PASS = 'SandiUjiKeamanan1';
-let server;
-
-async function call(method, url, body, token, headers = {}) {
-  const res = await fetch(`http://localhost:${PORT}${url}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }), ...headers },
-    body: body && (typeof body === 'string' ? body : JSON.stringify(body)),
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch { /* bukan JSON */ }
-  return { status: res.status, json, text, headers: res.headers };
-}
-const login = async (username, password = PASS) => (await call('POST', '/api/auth/login', { username, password })).json?.token;
-const saved = () => JSON.parse(fs.readFileSync(file, 'utf-8'));
+let srv;
+const call = (...args) => srv.call(...args);
+const login = (...args) => srv.login(...args);
+const saved = () => srv.saved();
 
 before(async () => {
-  const db = coreOf(hydrateDb(null));
-  for (const name of ['budi', 'siti']) db.users.push({ ...db.users[0], id: `u-${name}`, name, username: name, role: 'pegawai' });
-  for (const user of db.users) user.passwordHash = hashPassword(PASS);
-  // Telegram kosong, supaya tes tidak pernah memakai pengaturan bot yang asli
-  db.telegram = { botToken: '', recipients: [], enabled: false, preferences: {} };
-  fs.writeFileSync(file, JSON.stringify(db));
-  const env = { ...process.env, DATA_FILE: file, PORT: String(PORT) };
-  for (const key of Object.keys(env)) if (/^(KV_|UPSTASH_|TELEGRAM_|VERCEL|RESET_KEY|CRON_SECRET)/.test(key)) delete env[key];
-  server = spawn(process.execPath, [SERVER], { env, stdio: 'ignore' });
-  for (let i = 0; i < 60; i++) {
-    try { await call('GET', '/api/state'); return; } catch { await new Promise((r) => setTimeout(r, 100)); }
-  }
-  throw new Error('server uji tidak menyala');
+  srv = await startTestServer();
 });
-after(() => server.kill());
+after(() => srv.stop());
 
 test('undangan palsu tidak bisa membuat akun', async () => {
   for (const name of ['__proto__', 'constructor', 'toString']) {
@@ -72,7 +44,7 @@ test('token sesi dan sandi tidak tersimpan apa adanya', async () => {
 test('setiap alamat owner menolak pegawai dan yang belum masuk', async () => {
   const routes = [
     ['GET', '/api/users'], ['POST', '/api/users/invite'], ['PATCH', '/api/users/u-1/toggle'], ['PATCH', '/api/users/u-1/role'],
-    ['POST', '/api/users/u-1/reset-password'], ['GET', '/api/audit'], ['GET', '/api/devices'], ['POST', '/api/devices/rotate-key'],
+    ['POST', '/api/users/u-1/reset-password'], ['DELETE', '/api/users/u-budi'], ['GET', '/api/audit'], ['GET', '/api/devices'], ['POST', '/api/devices/rotate-key'],
     ['PATCH', '/api/devices/security'], ['GET', '/api/telegram'], ['POST', '/api/telegram'], ['GET', '/api/telegram/verify'], ['POST', '/api/telegram/test'],
   ];
   const staff = await login('budi');
@@ -130,9 +102,10 @@ test('foto profil: hanya gambar kecil yang diterima dan bisa dihapus', async () 
   const set = (photo, auth = token) => call('POST', '/api/auth/photo', { photo }, auth);
   const photo = 'data:image/jpeg;base64,' + 'A'.repeat(400);
   assert.equal((await set(photo, null)).status, 401);
-  for (const bad of ['https://situs.lain/x.jpg', 'data:image/svg+xml;base64,AAAA', 'data:image/jpeg;base64,"><script>', 5, 'data:image/jpeg;base64,' + 'A'.repeat(15000)]) {
+  for (const bad of ['https://situs.lain/x.jpg', 'data:image/svg+xml;base64,AAAA', 'data:image/jpeg;base64,"><script>', 5, 'data:image/jpeg;base64,' + 'A'.repeat(9500)]) {
     assert.equal((await set(bad)).status, 400, String(bad).slice(0, 30));
   }
+  assert.equal((await set('data:image/jpeg;base64,' + 'A'.repeat(15000))).status, 413);
   assert.equal((await set(photo)).status, 200);
   assert.equal((await call('GET', '/api/auth/me', null, token)).json.user.photo, photo);
   assert.doesNotMatch((await call('GET', '/api/state')).text, /data:image/);

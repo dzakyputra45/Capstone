@@ -9,8 +9,9 @@
     "start": "node server/index.js",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node test-rules.ts && node --test server/*.test.js",
+    "test": "node test-rules.ts && node --test server/*.test.js server/lib/*.test.js server/domain/*.test.js server/repositories/*.test.js",
     "preview": "vite preview",
+    "pentest": "node pentest/run.mjs --live https://anggrek-astuti.vercel.app",
     "data:periksa": "node --env-file-if-exists=.env.local server/pindah-data.js periksa",
     "data:kirim": "node --env-file-if-exists=.env.local server/pindah-data.js kirim",
     "data:unduh": "node --env-file-if-exists=.env.local server/pindah-data.js unduh"

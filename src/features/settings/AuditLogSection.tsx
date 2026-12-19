@@ -3,16 +3,23 @@ import { api, type AuditEntry } from '../../lib/api';
 
 export const AuditLogSection: React.FC = () => {
   const [logs, setLogs] = useState<AuditEntry[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filterAction, setFilterAction] = useState<string>('ALL');
 
+  // Log diambil per halaman; halaman berikutnya ditambahkan ke bawah daftar
   useEffect(() => {
     let cancelled = false;
     api
-      .getAuditLog()
-      .then((list) => {
-        if (!cancelled) setLogs(list);
+      .getAuditLog(page)
+      .then((result) => {
+        if (cancelled) return;
+        setLogs((prev) => (page === 1 ? result.logs : [...prev, ...result.logs]));
+        setHasMore(result.hasMore);
+        setTotal(result.total);
       })
       .catch((err: any) => {
         if (!cancelled) setError(err.message || 'Gagal memuat log audit');
@@ -23,7 +30,13 @@ export const AuditLogSection: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [page]);
+
+  const loadMore = () => {
+    setError(null);
+    setLoading(true);
+    setPage((p) => p + 1);
+  };
 
   const filtered = filterAction === 'ALL'
     ? logs
@@ -65,7 +78,7 @@ export const AuditLogSection: React.FC = () => {
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {loading ? (
+        {loading && logs.length === 0 ? (
           <div style={{ textAlign: 'center', color: 'var(--mute)', padding: '24px 0', fontSize: 13 }}>
             Memuat log audit...
           </div>
@@ -116,6 +129,35 @@ export const AuditLogSection: React.FC = () => {
           ))
         )}
       </div>
+
+      {logs.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <span style={{ color: 'var(--mute)', fontSize: 12.5 }} role="status">
+            Menampilkan {logs.length} dari {total} log
+          </span>
+          {hasMore && (
+            <button
+              type="button"
+              onClick={loadMore}
+              disabled={loading}
+              style={{
+                minHeight: 44,
+                padding: '0 18px',
+                borderRadius: 12,
+                border: '1px solid var(--line)',
+                background: 'var(--card)',
+                color: 'var(--ink)',
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: loading ? 'not-allowed' : 'pointer',
+                opacity: loading ? 0.6 : 1,
+              }}
+            >
+              {loading ? 'Memuat...' : 'Muat log sebelumnya'}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

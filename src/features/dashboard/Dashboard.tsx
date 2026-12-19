@@ -21,6 +21,7 @@ import { AuditLogSection } from '../settings/AuditLogSection';
 
 import styles from './Dashboard.module.css';
 import { BASE_PATH } from '../../lib/config';
+import { ROLE } from '../../lib/schemas';
 
 /* Dynamic page title lookup */
 const PAGE_TITLES: Record<SidebarTab, string> = {
@@ -165,7 +166,7 @@ export const Dashboard: React.FC = () => {
 
         {/* E. HALAMAN KELOLA PENGGUNA (OWNER) */}
         {activeTab === 'users' && (
-          <RequireRole allowedRoles={['owner']}>
+          <RequireRole allowedRoles={[ROLE.OWNER]}>
             <div key="users-pane" className={styles.tabPane}>
               <UsersSection />
             </div>
@@ -174,7 +175,7 @@ export const Dashboard: React.FC = () => {
 
         {/* F. HALAMAN LOG AUDIT (OWNER) */}
         {activeTab === 'audit' && (
-          <RequireRole allowedRoles={['owner']}>
+          <RequireRole allowedRoles={[ROLE.OWNER]}>
             <div key="audit-pane" className={`${styles.viewCard} ${styles.tabPane}`}>
               <AuditLogSection />
             </div>

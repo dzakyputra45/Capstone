@@ -4,3 +4,4 @@ server/node_modules
 server/telegram-config.json
 *.md
 .env*
+pentest

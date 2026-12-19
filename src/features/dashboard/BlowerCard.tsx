@@ -4,11 +4,12 @@ import { useSession } from '../auth/useSession';
 import { thresholdSchema, type BlowerMode } from '../../lib/schemas';
 import { ThresholdInput } from './ThresholdInput';
 import styles from './BlowerCard.module.css';
+import { ROLE } from '../../lib/schemas';
 
 export const BlowerCard: React.FC = () => {
   const { user } = useSession();
   const canControl = Boolean(user); // Owner dan pegawai sama-sama boleh
-  const canEditThresholds = user?.role === 'owner';
+  const canEditThresholds = user?.role === ROLE.OWNER;
   const mode = useDashboardStore((s) => s.mode);
   const setMode = useDashboardStore((s) => s.setMode);
   const modeNotice = useDashboardStore((s) => s.modeNotice);

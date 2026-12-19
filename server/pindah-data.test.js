@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareForCloud } from './pindah-data.js';
-import { coreOf, hashPassword, hydrateDb } from './store.js';
+import { coreOf, hashPassword, hydrateDb } from './repositories/store.js';
 
 function localFile(password) {
   const core = coreOf(hydrateDb(null));

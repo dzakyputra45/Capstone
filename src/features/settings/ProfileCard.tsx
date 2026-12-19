@@ -2,11 +2,16 @@ import React, { useRef, useState } from 'react';
 import { api, type User } from '../../lib/api';
 import { AvatarContent } from '../../components/AvatarContent';
 import styles from './ProfileCard.module.css';
+import { PHOTO_MAX_CHARS, PHOTO_TYPES } from '../../lib/config';
+import { ROLE, ROLE_LABEL } from '../../lib/schemas';
 
-const PHOTO_SIZE = 160;
+const PHOTO_SIZE = 144;
 
 /** Memotong bagian tengah gambar menjadi persegi kecil, supaya ringan disimpan. */
 async function shrinkPhoto(file: File): Promise<string> {
+  if (!(PHOTO_TYPES as readonly string[]).includes(file.type)) {
+    throw new Error('Pilih foto berformat JPG, PNG, atau WEBP.');
+  }
   const image = await createImageBitmap(file).catch(() => {
     throw new Error('File ini bukan gambar yang bisa dibaca. Pilih JPG atau PNG.');
   });
@@ -21,7 +26,7 @@ async function shrinkPhoto(file: File): Promise<string> {
   // Kualitas diturunkan sampai muat di batas server
   for (let quality = 0.85; quality > 0.3; quality -= 0.15) {
     const data = canvas.toDataURL('image/jpeg', quality);
-    if (data.length <= 14_000) return data;
+    if (data.length <= PHOTO_MAX_CHARS) return data;
   }
   throw new Error('Foto terlalu rumit untuk dikecilkan. Pilih foto lain.');
 }
@@ -70,7 +75,7 @@ export const ProfileCard: React.FC<{ user: User }> = ({ user }) => {
               Hapus Foto
             </button>
           )}
-          <input ref={fileRef} type="file" accept="image/*" onChange={handleFile} aria-label="Pilih foto profil" hidden />
+          <input ref={fileRef} type="file" accept={PHOTO_TYPES.join(',')} onChange={handleFile} aria-label="Pilih foto profil" hidden />
         </div>
         {error && (
           <p className={styles.error} role="alert">
@@ -82,11 +87,11 @@ export const ProfileCard: React.FC<{ user: User }> = ({ user }) => {
       <dl className={styles.facts}>
         <div>
           <dt>Peran</dt>
-          <dd>{user.role === 'owner' ? 'Owner' : 'Pegawai'}</dd>
+          <dd>{ROLE_LABEL[user.role]}</dd>
         </div>
         <div>
           <dt>Akses</dt>
-          <dd>{user.role === 'owner' ? 'Semua fitur' : 'Monitoring, blower, dan timer'}</dd>
+          <dd>{user.role === ROLE.OWNER ? 'Semua fitur' : 'Monitoring, blower, dan timer'}</dd>
         </div>
         {/* Akun owner bawaan memakai tanggal isian, bukan tanggal pendaftaran asli */}
         {user.id !== 'u-1' && (

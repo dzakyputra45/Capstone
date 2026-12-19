@@ -12,6 +12,7 @@ export function useTelemetry() {
   const tickSeconds = useDashboardStore((s) => s.tickSeconds);
   const applyServerState = useDashboardStore((s) => s.applyServerState);
   const setChartHistory = useDashboardStore((s) => s.setChartHistory);
+  const setChartFailed = useDashboardStore((s) => s.setChartFailed);
 
   // 1. Timer 1 detik untuk menghitung status waktu & timer internal
   useEffect(() => {
@@ -39,11 +40,13 @@ export function useTelemetry() {
     const loadChart = async () => {
       try {
         const res = await apiFetch('/chart', { cache: 'no-store' });
-        if (!res.ok || cancelled) return;
+        if (cancelled) return;
+        if (!res.ok) return setChartFailed();
         const data = await res.json();
         if (Array.isArray(data.chartHistory)) setChartHistory(data.chartHistory);
       } catch {
         // dicoba lagi pada giliran berikutnya
+        if (!cancelled) setChartFailed();
       }
     };
 
@@ -72,5 +75,5 @@ export function useTelemetry() {
       document.removeEventListener('visibilitychange', onVisibility);
       stop();
     };
-  }, [applyServerState, setChartHistory]);
+  }, [applyServerState, setChartHistory, setChartFailed]);
 }

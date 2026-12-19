@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { publicError } from './security.js';
+import { publicError } from '../lib/security.js';
 
 const CHART_MAX = 1440; // 24 jam, 1 titik per menit
 const AUDIT_MAX = 500;

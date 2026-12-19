@@ -26,6 +26,15 @@ export interface AuditEntry {
   ip: string;
 }
 
+export interface AuditPage {
+  logs: AuditEntry[];
+  page: number;
+  total: number;
+  hasMore: boolean;
+}
+
+const AUDIT_PAGE_SIZE = 50;
+
 export interface ServerSettings {
   version: number;
   upperThreshold: number;
@@ -274,10 +283,16 @@ export const api = {
   },
 
   // Audit Log
-  async getAuditLog(): Promise<AuditEntry[]> {
-    const res = await authFetch('/audit', { cache: 'no-store' });
-    const data = await parseJsonOrThrow<{ logs: AuditEntry[] }>(res, 'Gagal memuat log audit');
-    return data.logs;
+  async deleteUser(userId: string): Promise<User[]> {
+    const res = await authFetch(`/users/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+    const data = await parseJsonOrThrow<{ users: User[] }>(res, 'Gagal menghapus pengguna');
+    return data.users;
+  },
+
+  /** Satu halaman log, terbaru lebih dulu. */
+  async getAuditLog(page = 1): Promise<AuditPage> {
+    const res = await authFetch(`/audit?page=${page}&limit=${AUDIT_PAGE_SIZE}`, { cache: 'no-store' });
+    return parseJsonOrThrow<AuditPage>(res, 'Gagal memuat log audit');
   },
 
   // Blower & Settings Commands

@@ -1,6 +1,6 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { getBotInfo, networkErrorText } from './telegram.js';
+import { getBotInfo, networkErrorText } from './telegram-api.js';
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });

@@ -7,13 +7,14 @@ import { UsersSection } from './UsersSection';
 import { AuditLogSection } from './AuditLogSection';
 import { ReportSection } from './ReportSection';
 import styles from './SettingsPage.module.css';
+import { ROLE } from '../../lib/schemas';
 
 type SectionKey = 'account' | 'notifications' | 'reports' | 'users' | 'audit';
 
 export const SettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useSession();
-  const isOwner = user?.role === 'owner';
+  const isOwner = user?.role === ROLE.OWNER;
 
   const [activeSection, setActiveSection] = useState<SectionKey>('account');
 

@@ -2,12 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { api, type User } from '../../lib/api';
 import type { Role } from '../../lib/schemas';
 import { AvatarContent } from '../../components/AvatarContent';
+import { useSession } from '../auth/useSession';
 import card from './SettingsCard.module.css';
 import styles from './UsersSection.module.css';
+import { ROLE, ROLES, ROLE_LABEL } from '../../lib/schemas';
 
 const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
 export const UsersSection: React.FC = () => {
+  const { user: currentUser } = useSession();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -16,7 +19,7 @@ export const UsersSection: React.FC = () => {
   const [showInvite, setShowInvite] = useState(false);
   const [inviteName, setInviteName] = useState('');
   const [inviteUsername, setInviteUsername] = useState('');
-  const [inviteRole, setInviteRole] = useState<Role>('pegawai');
+  const [inviteRole, setInviteRole] = useState<Role>(ROLE.PEGAWAI);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
@@ -68,6 +71,13 @@ export const UsersSection: React.FC = () => {
     } catch (err) {
       setListError(errorText(err, fallback));
     }
+  };
+
+  const handleDelete = (target: User) => {
+    const ask = `Hapus akun ${target.name} (@${target.username}) secara permanen? Akun ini langsung keluar dan tidak bisa dipulihkan. Kalau hanya ingin menghentikan sementara, pakai Nonaktifkan.`;
+    if (!window.confirm(ask)) return;
+    if (tempPass?.userId === target.id) setTempPass(null);
+    updateList(api.deleteUser(target.id), 'Gagal menghapus pengguna');
   };
 
   const handleResetPassword = async (target: User) => {
@@ -145,7 +155,7 @@ export const UsersSection: React.FC = () => {
                 <option value="owner">Owner</option>
               </select>
               <p className={card.hint}>
-                {inviteRole === 'owner' ? 'Bisa memakai semua fitur.' : 'Bisa mengatur blower dan timer.'}
+                {inviteRole === ROLE.OWNER ? 'Bisa memakai semua fitur.' : 'Bisa mengatur blower dan timer.'}
               </p>
             </div>
           </div>
@@ -227,10 +237,11 @@ export const UsersSection: React.FC = () => {
                   value={u.role}
                   onChange={(e) => updateList(api.changeUserRole(u.id, e.target.value as Role), 'Gagal mengubah peran')}
                 >
-                  <option value="owner">Owner</option>
-                  <option value="pegawai">Pegawai</option>
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                  ))}
                 </select>
-                {u.role !== 'owner' && u.isActive && (
+                {u.role !== ROLE.OWNER && u.isActive && (
                   <button type="button" className={card.plainBtn} onClick={() => handleResetPassword(u)}>
                     Reset sandi
                   </button>
@@ -242,6 +253,11 @@ export const UsersSection: React.FC = () => {
                 >
                   {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
                 </button>
+                {u.id !== currentUser?.id && (
+                  <button type="button" className={card.dangerBtn} onClick={() => handleDelete(u)}>
+                    Hapus
+                  </button>
+                )}
               </div>
 
               {tempPass?.userId === u.id && (

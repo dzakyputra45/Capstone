@@ -4,6 +4,7 @@ import { useSession } from '../auth/useSession';
 import { authFetch } from '../../lib/api';
 import { PasswordInput } from '../auth/PasswordInput';
 import styles from './NotificationSection.module.css';
+import { ROLE } from '../../lib/schemas';
 
 interface TelegramRecipient {
   chatId: string;
@@ -12,7 +13,7 @@ interface TelegramRecipient {
 
 export const NotificationSection: React.FC = () => {
   const { user } = useSession();
-  const isOwner = user?.role === 'owner';
+  const isOwner = user?.role === ROLE.OWNER;
 
   const notifPreferences = useDashboardStore((s) => s.notifPreferences);
   const updatePreference = useDashboardStore((s) => s.updateNotifPreference);

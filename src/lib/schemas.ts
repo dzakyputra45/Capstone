@@ -4,8 +4,12 @@ export const passwordSchema = z
   .string()
   .min(10, 'Sandi minimal 10 karakter');
 
-export const roleSchema = z.enum(['owner', 'pegawai']);
+// Satu-satunya tempat nama peran ditulis. Samakan dengan ROLE di server/store.js.
+export const ROLE = { OWNER: 'owner', PEGAWAI: 'pegawai' } as const;
+export const roleSchema = z.enum([ROLE.OWNER, ROLE.PEGAWAI]);
 export type Role = z.infer<typeof roleSchema>;
+export const ROLES: readonly Role[] = roleSchema.options;
+export const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', pegawai: 'Pegawai' };
 
 export const modeSchema = z.enum(['auto', 'manual', 'timer']);
 export type BlowerMode = z.infer<typeof modeSchema>;

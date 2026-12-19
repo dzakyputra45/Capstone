@@ -5,9 +5,9 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { logMessage } from './security.js';
-import { createStorage } from './storage.js';
-import { coreOf, hydrateDb, PUBLIC_DEFAULT_PASSWORD, verifyPassword } from './store.js';
+import { logMessage } from './lib/security.js';
+import { createStorage } from './repositories/storage.js';
+import { coreOf, hydrateDb, PUBLIC_DEFAULT_PASSWORD, ROLE, verifyPassword } from './repositories/store.js';
 
 const DATA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
 const LOCAL_FILE = process.env.DATA_FILE || path.join(DATA_DIR, 'db.json');
@@ -22,7 +22,7 @@ export function prepareForCloud(local) {
   if (weak.length > 0) {
     problems.push(`Akun ini masih memakai sandi bawaan yang tertulis di GitHub: ${weak.join(', ')}. Ganti dulu sandinya.`);
   }
-  if (!db.users.some((u) => u.role === 'owner' && u.isActive)) problems.push('Tidak ada akun owner yang aktif.');
+  if (!db.users.some((u) => u.role === ROLE.OWNER && u.isActive)) problems.push('Tidak ada akun owner yang aktif.');
 
   const blank = hydrateDb(null);
   return {

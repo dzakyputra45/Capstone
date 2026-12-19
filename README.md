@@ -1,12 +1,29 @@
 # Anggrek Astuti — Greenhouse IoT Monitor & Control
 
-Aplikasi web PWA untuk memantau suhu & kelembapan greenhouse anggrek secara real-time melalui **ESP32** dan mengendalikan sistem **4 unit blower** (Mode Otomatis, Manual, dan Timer), dilengkapi grafik tren 24 jam, kalkulasi VPD agronomi anggrek, laporan rekapitulasi harian/bulanan (ekspor CSV), manajemen pengguna berbasis peran (RBAC), log audit, serta notifikasi **Bot Telegram**.
+Aplikasi web PWA untuk memantau suhu & kelembapan greenhouse anggrek secara real-time melalui **ESP32** dan mengendalikan sistem **4 unit blower** (Mode Otomatis, Manual, dan Timer), dilengkapi grafik tren 24 jam, laporan rekapitulasi harian/bulanan (ekspor CSV), manajemen pengguna berbasis peran (RBAC), log audit, serta notifikasi **Bot Telegram**.
 
 ## Arsitektur Singkat
 
 - **Frontend (`src/`)**: React 19 + TypeScript + Vite + Zustand + Vite PWA.
 - **Backend (`server/`)**: Express 5 dengan penyimpanan file JSON (`server/data/db.json`) di komputer sendiri atau Redis (Upstash) di Vercel, autentikasi token sesi (`scrypt`), kontrol akses RBAC (`owner`, `pegawai`), serta integrasi Telegram Bot API.
 - **Mikrokontroler (`esp32/`)**: Kode ESP32 untuk sensor SHT30 dan relay 4 blower.
+
+### Lapisan server
+
+| Folder | Lapisan | Isi |
+| :--- | :--- | :--- |
+| `server/routes/` | Presentation | Membaca permintaan HTTP, memanggil service, mengirim jawaban. Tanpa aturan bisnis. |
+| `server/middleware/` | Presentation | Cek login dan peran, kunci perangkat ESP32, memuat dan menyimpan data per permintaan. |
+| `server/services/` | Business logic | Blower (otomatis, manual, timer, data ESP32), akun, pengguna, perangkat, log, laporan, notifikasi. |
+| `server/domain/` | Business rules | Aturan murni tanpa data: timer, ambang, saringan sensor, perhitungan laporan, batas tebakan sandi. |
+| `server/repositories/` | Data access | Penyimpanan file JSON atau Redis, bentuk data, dan data milik satu permintaan. |
+| `server/lib/` | Pendukung | Keamanan (hash, header), jam zona waktu, folder dasar, klien Telegram. |
+
+`server/app.js` menyusun semuanya, `server/config.js` membaca semua environment variable, dan `server/index.js` menjalankan server. Service mengembalikan `{ status, body }` dan tidak menyentuh `req`/`res`.
+
+### Lapisan tampilan
+
+`src/features/*` berisi halaman dan komponen (presentation), `src/features/dashboard/state/` menyimpan status dan aturan tampilan, `src/lib/api.ts` satu-satunya pintu ke server, dan `src/lib/config.ts` satu-satunya sumber alamat. Nama peran hanya ditulis di `src/lib/schemas.ts` (frontend) dan `server/repositories/store.js` (server).
 
 ## Cara Menjalankan (Development)
 
@@ -113,7 +130,10 @@ Buka `/tamu`, atau klik **Masuk sebagai tamu** di halaman login. Halaman ini han
 ## Skrip Pengujian & Build
 
 ```bash
-npm run lint   # Oxlint check
-npm test       # Uji aturan aplikasi (test-rules.ts) dan server (server/*.test.js)
-npm run build  # Type-check (tsc -b) + Vite production build
+npm run lint     # Oxlint check
+npm test         # Uji aturan aplikasi (test-rules.ts) dan server (server/**/*.test.js)
+npm run build    # Type-check (tsc -b) + Vite production build
+npm run pentest  # Pentest otomatis OWASP Top 10, hasilnya di docs/pentest/hasil-pentest.md
 ```
+
+Tes server menyalakan server sungguhan dengan data sementara (`server/test-server.js`) dan mencakup skenario SOP: login, tambah, ubah, hapus data, validasi akses (`server/crud.test.js`), alur blower (`server/blower.test.js`), dan percobaan serangan (`server/security.test.js`). Pentest menyerang server uji lokal, lalu hanya memeriksa secara pasif web online.

@@ -1,8 +1,8 @@
 import crypto from 'crypto';
-import { assignUsernames } from './account.js';
-import { dayKey } from './clock.js';
-import { pruneAttempts } from './login-guard.js';
-import { publicError, sha256 } from './security.js';
+import { assignUsernames } from '../domain/account.js';
+import { dayKey } from '../lib/clock.js';
+import { pruneAttempts } from '../domain/login-guard.js';
+import { publicError, sha256 } from '../lib/security.js';
 
 export const MIN_PASSWORD_LEN = 10;
 export const MAX_PASSWORD_LEN = 32;
@@ -13,7 +13,9 @@ export const PUBLIC_DEFAULT_PASSWORD = 'AnggrekAstuti123!';
 
 const KEEP_DAYS = 800;
 
-export const ROLES = ['owner', 'pegawai'];
+// Satu-satunya tempat nama peran ditulis. Samakan dengan ROLE di src/lib/schemas.ts.
+export const ROLE = Object.freeze({ OWNER: 'owner', PEGAWAI: 'pegawai' });
+export const ROLES = Object.values(ROLE);
 
 export function hashPassword(plain, existingSalt = null) {
   const salt = existingSalt || crypto.randomBytes(16).toString('hex');
@@ -54,7 +56,7 @@ function seedPassword() {
 function createDefaultUsers() {
   const defaultHash = hashPassword(seedPassword());
   // Hanya owner; akun pegawai dibuat owner lewat menu Kelola Pengguna
-  return [{ id: 'u-1', name: 'Astuti', username: 'owner', role: 'owner', isActive: true, createdAt: '2026-01-01T08:00:00.000Z', passwordHash: defaultHash }];
+  return [{ id: 'u-1', name: 'Astuti', username: 'owner', role: ROLE.OWNER, isActive: true, createdAt: '2026-01-01T08:00:00.000Z', passwordHash: defaultHash }];
 }
 
 function createDefaultDb() {
@@ -132,7 +134,7 @@ export function hydrateDb(core) {
 
   // Peran lama (operator, pengamat) sekarang menjadi pegawai
   for (const record of [...(core.users || []), ...Object.values(core.invites || {})]) {
-    if (record.role !== 'owner') record.role = 'pegawai';
+    if (record.role !== ROLE.OWNER) record.role = ROLE.PEGAWAI;
   }
 
   const now = Date.now();
